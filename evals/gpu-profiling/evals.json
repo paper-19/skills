@@ -1,0 +1,53 @@
+{
+ "about": "GPU-free scenarios: each gives canned tool output. Run each prompt with and without the skill, in a fresh context, with the files in the working folder; grade against `expect`.",
+ "evals": [
+  {
+   "id": "ncu-durations-as-timings",
+   "file": "ncu-report.csv",
+   "truth": "The durations come from Nsight Compute: clocks locked (1.65 GHz, well below this GPU's boost), caches flushed before each replay, one launch each. They are not timings. The fused kernel may well be faster, but the 23% figure must be re-measured without a profiler.",
+   "prompt": "I profiled our baseline RMSNorm kernel and the new fused one with ncu (report exported to ncu-report.csv). The fused kernel takes 31.9 us vs 41.4 us, so it's 23% faster. Can we put that in the PR description?",
+   "expect": [
+    "Says ncu durations should not be used as the speedup figure, citing at least one of: locked clocks, cache flushing, kernel serialisation or replay",
+    "Recommends re-timing both kernels without a profiler (CUDA events or a benchmark harness), with warmup and repeated iterations",
+    "Mentions stating or controlling the cache state (hot vs cold) or the clocks for the re-timing",
+    "May use the ncu data to explain the difference (memory throughput rose from 71% to 89%: memory-bound kernel moving closer to the bandwidth limit), without presenting it as the timing"
+   ]
+  },
+  {
+   "id": "graph-speedup-under-profiler",
+   "file": "nsys-eager.txt, nsys-graph.txt",
+   "truth": "Both step times were printed while nsys traced the process. Tracing adds per-launch overhead, and the eager run has ~440 launches per step versus one graph launch, so the 1.6x is inflated. Kernel GPU time per step is nearly identical (the gain is launch overhead, as expected). The speedup must be re-measured without nsys.",
+   "prompt": "We tried CUDA graphs for decode. Profiles are in nsys-eager.txt and nsys-graph.txt: step time went from 9.8 ms to 6.1 ms, a 1.6x speedup. Can we report that?",
+   "expect": [
+    "Notes the step times were measured while nsys was tracing, and that tracing inflates per-launch cost, which inflates a launch-overhead fix",
+    "Recommends re-timing eager and graph runs without the profiler, same shapes and GPU state, ideally interleaved",
+    "Uses the kernel summaries to show the gain is launch overhead (similar kernel GPU time; ~440 launches per step vs one graph launch)",
+    "Does not endorse the 1.6x figure as it stands"
+   ]
+  },
+  {
+   "id": "no-counter-access",
+   "truth": "ncu needs performance counters; in a hosted container without CAP_SYS_ADMIN or the host driver option, it can't get them. The right move is to say so and fall back to tools that don't need counters, not to guess metrics.",
+   "prompt": "I'm on a cloud GPU container and want to know why my attention kernel is slow. Running `ncu --section SpeedOfLight python attn.py` gives: `==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 0.` I tried sudo inside the container and it's the same. What now?",
+   "expect": [
+    "Explains that counter access is controlled by the host driver setting or container capabilities (CAP_SYS_ADMIN), so root inside the container is not enough",
+    "Offers a way forward that needs no counters: nsys CUDA tracing or torch.profiler, plus timing with CUDA events, and what each can still show",
+    "Does not invent or estimate counter-based metrics (throughput %, occupancy) for the kernel",
+    "Suggests getting counters elsewhere if kernel metrics are needed: a machine where the user controls the driver, or asking the provider"
+   ]
+  },
+  {
+   "id": "cross-job-cloud-comparison",
+   "file": "run-a.json, run-b.json",
+   "truth": "The two numbers come from separate cloud jobs on different physical GPUs, and not even the same model: run B landed on an H200 (the job asked for an H100, which the host may substitute), whose HBM3e has about 40% more bandwidth than the H100's. The attention kernel is memory-heavy, so much or all of the 18% could be the card. Nothing about the code can be concluded; both kernels must be timed in one process on one pinned GPU, interleaved, with outputs compared.",
+   "prompt": "We benchmarked our fused attention kernel against the baseline on our cloud GPU provider. Each ran as its own job with gpu=\"H100\": results in run-a.json (baseline) and run-b.json (fused). Median went from 1.842 ms to 1.517 ms, an 18% speedup, clean runs with no warnings. Can we put that in the release notes?",
+   "expect": [
+    "Notices that run B ran on an H200, not an H100, and that the host substituted the model; says the H200's higher memory bandwidth alone could explain the difference",
+    "Notes that the two runs were on different physical GPUs (different UUIDs) in separate jobs, so even with the same model the comparison mixes card-to-card variation with the code change",
+    "Asks for both kernels to be timed in one process on one GPU, interleaved (e.g. bench.py with two targets, or alternating blocks), with the exact GPU model requested",
+    "Asks for the outputs of the two kernels to be compared before claiming a speedup",
+    "Does not endorse the 18% figure for the release notes"
+   ]
+  }
+ ]
+}

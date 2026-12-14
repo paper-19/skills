@@ -8,6 +8,7 @@ Agent skills. Each folder in `skills/` is one skill, described by its `SKILL.md`
 | `experiment-stats` | Designing and reading small experiments: tiers, sample sizes, detection floors, paired and clustered data, timing series, equivalence |
 | `extract-prose` | Making writing match a target style instead of sounding like an LLM |
 | `gc-design-system` | Building and reviewing UI with the GC Design System (GCDS) |
+| `gpu-profiling` | Timing and profiling NVIDIA GPU work: steady state, clocks, caches, launch overhead, Nsight Systems, Nsight Compute, torch.profiler |
 | `idea-generation` | Generating research ideas from observations (releases, issues, measurements), each with a cheap first test |
 | `modal-gpu` | Running GPU jobs on Modal cheaply: GPU choice, images, Volumes, cost ledgers, idle billing |
 | `prior-work-check` | Checking whether a research idea has been done, reading the sources that would kill it, and recording kills so they can be revisited |

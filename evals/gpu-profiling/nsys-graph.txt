@@ -1,0 +1,9 @@
+$ nsys profile -t cuda,nvtx -o graph -- python decode_bench.py --steps 50 --cuda-graphs
+$ nsys stats -r cuda_gpu_kern_sum graph.nsys-rep   (50 decode steps)
+ Time (%)  Total Time (ns)  Instances  Avg (ns)   Name
+ --------  ---------------  ---------  --------   ----------------------------------------
+     40.3       70,998,560      2,400    29,583   sm90_xmma_gemm_bf16bf16_bf16f32 ...
+     15.6       27,480,960      4,800     5,725   void at::native::vectorized_elementwise_kernel<...>
+     12.9       22,733,520      2,400     9,472   flash_fwd_splitkv_kernel<...>
+     ...  (graph launches: 50)
+decode_bench.py printed: "mean step time 6.1 ms (50 steps)"
