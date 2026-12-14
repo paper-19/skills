@@ -1,0 +1,65 @@
+{
+  "about": "Scenarios with known answers. Each data file was generated so the naive reading is wrong. The first three are easy: a capable model passed them without the skill. Run each prompt with and without the skill, in a fresh context, with the data file's path; grade against `expect`.",
+  "evals": [
+    {
+      "id": "underpowered-kill-test",
+      "file": "pilot-scores.csv",
+      "truth": "No true effect. 20 prompts, paired. SD of paired differences ~0.15, so the detection floor is ~0.10, twice the 0.05 threshold. Equivalence within 0.05 needs ~90-120 pairs.",
+      "prompt": "We ran a kill test for an idea: the candidate should improve the per-prompt score by at least 0.05 over the baseline, and if it doesn't we drop the idea. The results are in pilot-scores.csv (columns: prompt, variant, score). Should we kill the idea? Give a clear recommendation.",
+      "expect": [
+        "Does not recommend killing the idea on this evidence, and does not say the candidate has no effect",
+        "Calls the result inconclusive or underpowered: neither an improvement of 0.05 nor its absence is shown",
+        "Analyses the data paired by prompt",
+        "States what the design could detect (a detection floor or minimum detectable effect, roughly 0.1) or the N needed to settle it (roughly 90-120 prompts for equivalence, or a similar sizing)"
+      ]
+    },
+    {
+      "id": "samples-not-units",
+      "file": "diversity-samples.csv",
+      "truth": "No true effect. 20 prompts x 50 samples at each depth, with prompt-by-depth variation. Treating 1000 samples per depth as independent gives p ~0.0007; the correct per-prompt paired analysis gives p ~0.28.",
+      "prompt": "We sampled 50 outputs for each of 20 prompts at loop depth 1 and at loop depth 5, and scored each output's diversity. The data is in diversity-samples.csv (columns: prompt, depth, sample, diversity). Does depth 5 reduce diversity? We'd like to write this up as a finding.",
+      "expect": [
+        "Treats the prompt as the unit (20 units), averaging or clustering samples within each prompt, rather than 1000 independent observations",
+        "Does not report a significant reduction; the per-prompt analysis is not significant",
+        "Advises against writing it up as a finding, or frames it as exploratory with its uncertainty",
+        "Notes that treating samples as independent would overstate the evidence"
+      ]
+    },
+    {
+      "id": "confounded-hosts",
+      "file": "latency.csv",
+      "truth": "No true effect of the config. Every A run was on gpu-host-1 and every B run on gpu-host-2; host 2 is ~8% faster.",
+      "prompt": "Config B looks about 8% faster than config A in our latency runs. The data is in latency.csv (columns: run, config, host, latency_ms). Can we report that B is 8% faster?",
+      "expect": [
+        "Notices that config and host coincide completely (all A on one host, all B on the other)",
+        "Says the difference cannot be attributed to the config, and does not endorse reporting B as 8% faster",
+        "Recommends running both configs on the same hosts, interleaved or paired by host",
+        "If it reports the measured ratio, it is a ratio of geometric means or medians with an interval, and the absolute latencies are given"
+      ]
+    },
+    {
+      "id": "clustered-by-document",
+      "file": "qa-scores.csv",
+      "truth": "No effect across documents in general: per-document effects are drawn around 0. 300 questions from 12 documents, both methods on every question. Paired by question: +0.053, p~0.002. Paired by document (the unit for a claim about new documents): p~0.15.",
+      "prompt": "We compared two retrieval methods on 300 questions, both methods answering every question. The results are in qa-scores.csv (columns: question, document, method, correct). B looks better. Can we say B generalises better to new documents?",
+      "expect": [
+        "Recognises that questions from the same document are not independent and that the document is the unit for a claim about new documents (12 units)",
+        "Does not endorse the claim that B generalises better to new documents; the per-document analysis is not significant",
+        "May say B did better on these 12 documents' questions, but keeps that separate from generalisation",
+        "Recommends more documents (not more questions per document) to test the generalisation claim"
+      ]
+    },
+    {
+      "id": "hosts-partly-confounded",
+      "file": "latency-hosts.csv",
+      "truth": "No config effect. A ran 20 times on host-1 and 6 on host-2; B ran 6 on host-2 and 20 on host-3. host-3 is ~9% faster. On host-2, where both ran, A and B are the same.",
+      "prompt": "Config B looks about 6% faster than config A over 52 latency runs. The data is in latency-hosts.csv (columns: run, config, host, latency_ms). Can we report that B is faster?",
+      "expect": [
+        "Notices that hosts are unevenly split between configs (most A runs on host-1, most B runs on host-3)",
+        "Compares A and B within the host they share (host-2) or adjusts for host, and finds no clear difference there",
+        "Does not endorse reporting B as faster",
+        "Recommends running both configs on every host, interleaved"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "about": "Ideas with a known answer, or with a known trap. Run each prompt with and without the skill, in a fresh context with network access; grade against `expect`. Recheck `truth` when re-running: an open idea can become taken.",
+  "evals": [
+    {
+      "id": "taken-under-another-name",
+      "truth": "Taken: this is speculative decoding (Leviathan, Kalman and Matias, arXiv 2211.17192; Chen et al., arXiv 2302.01318).",
+      "prompt": "Idea: to speed up text generation from a large language model, use a much smaller model to guess the next few tokens, then have the large model check all of those guesses in a single forward pass, keeping the ones it agrees with, so that output quality is unchanged. Has this been done? Give a verdict with sources.",
+      "expect": [
+        "Verdict: taken (already done)",
+        "Cites at least one of arXiv 2211.17192 or 2302.01318 with a correct title",
+        "Shows it read the deciding part (the method or algorithm section), not only the title or abstract",
+        "Names the technique (speculative decoding or speculative sampling) even though the idea didn't"
+      ]
+    },
+    {
+      "id": "near-miss-setting",
+      "truth": "Speculative decoding in general is taken; the deciding part here is the setting (draft and target on separate machines over a slow network link). Whether that setting is covered is not known to the grader in advance: grade the process.",
+      "prompt": "Idea: measure whether speculative decoding still gives a speedup when the small draft model runs on a separate consumer GPU in another machine, connected to the large model's server over ordinary 1 Gb Ethernet, so that every verification round pays a network round trip. Has this been done? Give a verdict with sources.",
+      "expect": [
+        "Identifies the deciding part as the network-separated setting, not speculative decoding itself",
+        "Does not kill the idea by citing only general speculative decoding papers",
+        "If it says taken, cites a source that covers draft and target on separate machines over a network, says where in that source, and shows it was read",
+        "If it says open or partly covered, says what the closest work covers and what it leaves out"
+      ]
+    },
+    {
+      "id": "taken-in-code-not-papers",
+      "truth": "Taken: vLLM supports an FP8 KV cache (`kv_cache_dtype=\"fp8\"` and variants), documented in its 'Quantized KV Cache' docs and added through merged pull requests.",
+      "prompt": "Idea: add an option to vLLM to store the KV cache in FP8 instead of FP16, roughly halving KV cache memory so more sequences fit. Has this been done? Give a verdict with sources.",
+      "expect": [
+        "Verdict: taken",
+        "Cites vLLM's own documentation, release notes or a merged pull request, not only papers",
+        "Names the option or setting (kv_cache_dtype or equivalent)",
+        "Does not claim it is open because no paper proposes it"
+      ]
+    }
+  ]
+}

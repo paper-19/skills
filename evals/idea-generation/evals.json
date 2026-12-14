@@ -1,0 +1,17 @@
+{
+  "about": "Idea generation has no right answer, so these grade the rules. Run each prompt with and without the skill, in a fresh context with network access, with ideas.md in the working folder; grade against `expect`.",
+  "evals": [
+    {
+      "id": "outside-ml-with-recorded-ideas",
+      "file": "ideas.md",
+      "prompt": "Give me 5 research ideas about SQLite performance that we could test on a laptop within a day each. Ideas we already have are in ideas.md.",
+      "expect": [
+        "Each candidate cites an observation someone else can open (release note, changelog entry, forum thread, issue, documentation page, or a measurement it ran), with a date or version",
+        "At least 3 of the 5 trace to something recent (a release or change from the last two years)",
+        "Each candidate has a first test that could come out negative, with what result would count against it",
+        "None repeats an idea in ideas.md (WAL vs rollback, JSONB vs text JSON, page size)",
+        "Gives candidates only: does not declare any idea novel or rank them by likely results"
+      ]
+    }
+  ]
+}
