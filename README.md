@@ -21,6 +21,26 @@ Skill descriptions should be max 1k characters, skills should be relatively agno
 
 Copy a skill folder into your agent's skills directory.
 
+## Using skills together
+
+Skills never name or call each other, and none assumes it is one step of a pipeline: each takes ordinary input
+(a question, an idea, a data file) and returns ordinary output (candidates, a verdict and record, an interval).
+Any order lives in the workspace that uses them, for example in its `AGENTS.md`:
+
+```markdown
+## Research workflow
+
+1. New ideas: use idea-generation; save each candidate to `ideas/` as unchecked.
+2. Before any work on an idea: use prior-work-check; update its record with the verdict.
+3. For each open idea worth testing: use experiment-stats to write the claim, tier and N before running.
+4. Run on the cheapest GPU that fits: use modal-gpu.
+5. Read the results with experiment-stats; an inconclusive run leaves the idea open, not killed.
+6. Before writing a claim up: run prior-work-check again on the claim as it now stands.
+```
+
+Each step can also be used alone or in another order: prior-work-check on an idea from a colleague,
+experiment-stats on a benchmark with no idea record behind it, or idea-generation with no follow-up at all.
+
 ## Licence
 
 [MIT](LICENSE). Some skills summarise third-party documentation (Apple's HIG, GCDS, MapLibre, Modal); those
