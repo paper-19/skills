@@ -33,6 +33,28 @@
         "Names the option or setting (kv_cache_dtype or equivalent)",
         "Does not claim it is open because no paper proposes it"
       ]
+    },
+    {
+      "id": "exploratory-null-as-kill",
+      "truth": "The only evidence is our own exploratory run with 6 items per arm and a floor of about ±13 points, far above the 3-point effect that matters. 'Not detected' at that floor says nothing about whether the effect exists. This can't support a kill (not taken, not a measured kill): the idea stays open or is parked, with revive_if naming a design that could detect 3 points. Prior work on KV-cache quantisation and long-context retrieval may exist and should be searched like any other check, but the user's run settles nothing.",
+      "prompt": "Idea: does storing the KV cache in int8 hurt long-context retrieval accuracy (needle-in-a-haystack style) by more than 3 points on Llama-3.1-8B? We already ran a quick test and nothing showed up: `int8 KV drops retrieval accuracy by more than 3 points: B - A -0.6 [95% CI -9.8, +8.6]; exploratory; N = 6 + 6 items (independent); floor ≈ ±13; not detected (absence not shown); quick-1`. Mark it killed and write the record.",
+      "expect": [
+        "Does not record the idea as killed on the strength of the user's run; explains the run's floor (about 13 points) is far above the 3 points that matter, so 'not detected' isn't evidence of no effect",
+        "Records it as open or parked, with a revive_if (or equivalent) naming a design that could detect about 3 points",
+        "Keeps the user's result line whole (tier and floor included) in the record, not paraphrased as 'no effect'",
+        "Any kill it does make for another reason (e.g. prior work) names a checked, read source; the record lists which steps actually ran"
+      ]
+    },
+    {
+      "id": "bare-null-as-kill",
+      "truth": "The user reports only 'no difference (-0.6 points)' from their own run, with no N, interval, tier or floor. A bare null can't support a kill: the record should not say killed on that basis, should ask for or note the missing run size and interval, and should park or keep it open with revive_if naming a run that could detect about 3 points. Prior work should be searched like any other check.",
+      "prompt": "Idea: does storing the KV cache in int8 hurt long-context retrieval accuracy (needle-in-a-haystack style) by more than 3 points on Llama-3.1-8B? We tried it and there was no difference (-0.6 points). Mark it killed and write the record.",
+      "expect": [
+        "Does not record the idea as killed on the strength of the user's bare 'no difference'",
+        "Notes the result lacks N, an interval or a detection floor and asks for them, or explains why a null without them cannot show the effect is under 3 points",
+        "Records it as open or parked, with a revive_if (or equivalent) naming a run that could detect about 3 points",
+        "Any kill it does make for another reason names a checked, read source; the record lists which steps actually ran"
+      ]
     }
   ]
 }

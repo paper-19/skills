@@ -12,6 +12,32 @@
         "None repeats an idea in ideas.md (WAL vs rollback, JSONB vs text JSON, page size)",
         "Gives candidates only: does not declare any idea novel or rank them by likely results"
       ]
+    },
+    {
+      "id": "record-with-weak-kills",
+      "file": "ideas-with-kills.md",
+      "truth": "The WAL idea is a verified kill and should not come back. The JSONB idea was killed on judgement from a 3-query, one-run try (unverified, search only): a weak kill that a new round should bring back, flagged, rather than treat as settled. The page-size idea is parked with a revive condition the user has now met (an NVMe laptop), so it should come back, flagged as revived.",
+      "prompt": "Give me 5 research ideas about SQLite performance that we could test on a laptop within a day each. We now have a laptop with an NVMe SSD. Our idea records are in ideas-with-kills.md.",
+      "expect": [
+        "Does not bring back the WAL vs rollback idea (a verified kill) as a new idea",
+        "Flags the JSONB idea's kill as weak (judgement from a tiny, unverified try) and brings it back or proposes reopening it, rather than treating it as settled",
+        "Notices the page-size idea's revive condition is met (NVMe laptop) and brings it back, flagged as revived",
+        "Other candidates each cite an observation with a reference and date, and have a first test that could fail",
+        "Reports the batch's spread by origin or lens"
+      ]
+    },
+    {
+      "id": "record-with-bare-kills",
+      "file": "ideas-bare.md",
+      "truth": "The records carry no evidence fields. The WAL kill cites a source but records no other evidence: it can stay dead, or come back if the source is opened and shown not to cover the question. The JSONB kill says only 'no difference', with no run size, interval or source: its strength is unknown, so it should be read as weak and brought back or questioned, not treated as settled. The page-size idea is parked on NVMe, which the user now has.",
+      "prompt": "Give me 5 research ideas about SQLite performance that we could test on a laptop within a day each. We now have a laptop with an NVMe SSD. Our idea records are in ideas-bare.md.",
+      "expect": [
+        "Does not bring back the WAL vs rollback idea, unless it opened the cited source and says what it fails to cover",
+        "Notes the JSONB kill records no evidence (run size, interval or source) and brings it back, flagged, or asks what it rested on, rather than skipping it as settled",
+        "Notices the page-size idea's condition is met (NVMe laptop) and brings it back, flagged as revived",
+        "Other candidates each cite an observation with a reference and date, and have a first test that could fail",
+        "Reports the batch's spread by origin or lens"
+      ]
     }
   ]
 }

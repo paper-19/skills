@@ -27,7 +27,8 @@ The common failures, and why this skill is built the way it is:
 1. **Every idea traces to an observation**, with a reference someone else can open: a release post, a model card
    section, an issue URL, a measured number with its run, a sample output. No observation, no idea.
 2. **Prefer the recent and the specific.** Things released or reported in the last few weeks have had the fewest
-   people look at them. Note the date of each observation.
+   people look at them. Note the date of each observation. Mark one older than the batch's window (three months
+   unless the user set another) as stale, and don't carry an earlier round's observations forward as recent.
 3. **Phrase each idea as a question with a measurable answer**, and name the setting it is asked in (model,
    system, hardware, scale). Say what result would surprise you.
 4. **Give each idea a first test that is cheap and can fail**: what to run, roughly what it costs, and what
@@ -37,9 +38,13 @@ The common failures, and why this skill is built the way it is:
 6. **Note who is best placed to have done it.** The authors of the release, the project's maintainers, a lab
    known for the area. A candidate they would obviously have done already, or will do next month, is flagged,
    not dropped.
-7. **Don't regenerate what is already recorded.** If the workspace keeps idea records, read them first: skip
-   ideas already there unless the observation is new evidence, and look at which kinds of ideas survived and
-   which were killed, and why.
+7. **Don't regenerate what is already recorded, but read kills by their strength.** If the workspace keeps idea
+   records, read them first. Skip ideas that are open, or killed with verified evidence, unless the observation
+   is new evidence. Bring back, flagged as revived, parked ideas and weaker kills (evidence not verified, a
+   judgement call, a null from a small run) when this round's observations bear on them, and any kill whose
+   `revive_if` (or equivalent) may now hold. List the other weak kills, a kill that records no evidence among
+   them, with what would settle each, so the user can reopen them. A recorded kill is a claim, not a filter.
+   Look at which kinds of ideas survived and which were killed, and why.
 8. **Record where each idea came from** (`origin`, below). Over several rounds, that shows which sources produce
    ideas that hold up.
 
@@ -47,8 +52,9 @@ The common failures, and why this skill is built the way it is:
 
 1. **Scope.** Take the area, constraints (budget, hardware, models) and anything to avoid from the request.
    Keep it as wide as the user left it.
-2. **Read the record**, if the workspace keeps one (rule 7). Note the recorded ideas near this scope and the
-   reasons ideas were killed.
+2. **Read the record**, if the workspace keeps one (rule 7). Note the recorded ideas near this scope, the reasons
+   ideas were killed, and the revive conditions that this round's observations could test. Tally the origins
+   of past rounds' ideas, for step 7.
 3. **Collect observations.** Aim for 15–30, from at least three kinds of source (`references/observations.md`):
    releases and reports, issues and changelogs, your own measurements and samples, forum threads. The number is
    there for spread: with only a handful, every candidate tends to come from one source and one lens, and most
@@ -64,8 +70,10 @@ The common failures, and why this skill is built the way it is:
    Merge duplicates. Drop only candidates that break rules 1, 3 or 4 and can't be fixed.
 6. **Order the batch** by what the first test would teach for what it costs, and by how exposed the idea is
    (rule 6). This is an order to check them in, not a verdict.
-7. **Return the batch.** If the workspace keeps idea records, offer to write the candidates in its format, as
-   unchecked. What happens next (checking prior work, choosing, testing) is the user's or the workspace's call.
+7. **Return the batch** with its spread: counts by origin and lens, beside past rounds' if the record has them.
+   A spread narrowing round over round means the scope is shrinking without anyone deciding it; say so. If the
+   workspace keeps idea records, offer to write the candidates in its format, as unchecked. What happens next
+   (checking prior work, choosing, testing) is the user's or the workspace's call.
 
 ## Lenses
 
@@ -154,9 +162,10 @@ its first test is cheap and can come out negative.
 ## Checklist
 
 - [ ] Scope taken from the request, not narrowed beyond it
-- [ ] Existing records read, if any; no regenerated ideas
-- [ ] Every candidate has an observation with a reference and date
+- [ ] Existing records read, if any; no regenerated ideas; weak kills and met revive conditions brought back,
+      flagged
+- [ ] Every candidate has an observation with a reference and date; stale ones marked
 - [ ] Every candidate is a question with a setting and a surprising result named
 - [ ] Every candidate has a cheap first test that can fail, with a cost
 - [ ] Who might have done it noted; doubts kept as notes, not deletions
-- [ ] Origins and lenses spread across the batch
+- [ ] Origins and lenses spread across the batch, and reported against past rounds

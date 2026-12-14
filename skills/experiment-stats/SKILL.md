@@ -113,6 +113,16 @@ Details, assumptions and failure cases: `references/methods.md`.
 For example: "B faster than A: 1.07x [1.03x, 1.11x]; exploratory; N = 12 processes (paired by host); floor ≈
 ±0.05x; detected; run sweep-3".
 
+`ci` and `prop` print this line as `RESULT:` when given `--claim`, `--tier` and `--run`. **Quote the line whole**
+wherever the result goes next (notes, summaries, idea records, a decision): a paraphrase keeps the verdict and drops
+the tier and floor, and an exploratory null then reads as "it doesn't work". Without a margin, a null is written
+"not detected (absence not shown)", never "no effect".
+
+**Record every analysis of a claim** with `--record FILE` (one file for the work, on persistent storage), including
+the ones that looked uninteresting. `stats.py looks FILE` then counts, across sessions, how many analyses, metrics
+and repeated checks a claim has had: the numbers rules 7 and 8 and the multiple-comparisons check need, which no
+single context can see once the work spans days.
+
 ## After the run: what the results support
 
 Before writing a claim from results:
@@ -147,6 +157,9 @@ stats.py size (--sd S | --p P | FILE --col X [--by ... --pair KEY] [--log]) (--d
 stats.py timing FILE --col X [--warmup auto|N]
     warmup cut (MSER-5), median/p90/p99 with CIs; flags drift, autocorrelation, outliers, failures, long warmup
 stats.py adjust P [P ...] [--method holm|bh]
+stats.py looks RECORD [--claim TEXT]
+    per claim: analyses, metrics, tiers, every RESULT line; warns on repeated go/no-go looks; p-values to adjust
+ci and prop also take --claim TEXT --tier smoke|exploratory|go-no-go|confirmatory --run ID --record FILE
 ```
 
 Methods were chosen by coverage on simulated data, where t intervals on means and on logs held ~95% at 5–40
@@ -161,5 +174,7 @@ units and bootstrap intervals held 90–94% (`references/methods.md`). Checked a
 - [ ] N fixed before a go/no-go test; no stopping on significance
 - [ ] A and B interleaved or randomised; no setup factor coincides with the arm
 - [ ] Failures counted per arm; arm counts as intended; raw per-unit data kept with the run id
-- [ ] Every result reported with its interval, N, unit, floor and verdict; ratios with their absolute values
+- [ ] Every result reported with its interval, N, unit, floor and verdict, as the RESULT line quoted whole;
+      ratios with their absolute values
+- [ ] Every analysis of the claim in the record; `looks` checked before claiming
 - [ ] Integrity checks done; claim rewritten to what was shown

@@ -13,6 +13,12 @@ beats A, sample sizes, timing series and multiple comparisons.
                   (--delta D | --n N) [--paired] [--equiv] [--ucl 0.8] [--fail RATE]
     stats.py timing FILE --col X [--warmup auto|N] [--json]
     stats.py adjust P [P ...] [--method holm|bh]
+    stats.py looks RECORD [--claim TEXT]
+
+ci and prop take --claim, --tier, --run and --record FILE. With two arms they print a RESULT line that carries
+its own qualifiers (claim, effect and interval, tier, N and unit, floor, verdict, failures, run): quote it whole
+rather than paraphrasing it. --record appends each analysis to a JSON-lines file; `looks` reads that file back and
+says how many analyses, metrics and checks each claim has had, across sessions.
 
 FILE is CSV (header row) or JSON lines; "-" reads stdin. Dotted names reach nested JSON fields (notes.ms).
 Rows whose --col is missing or not a number are counted per arm as failures, never silently dropped.
@@ -314,6 +320,67 @@ def ci_boot(a: argparse.Namespace, d: Data, rng) -> dict:
     return res
 
 
+# ── Result line and record ───────────────────────────────────────────────────
+
+TIERS = ("smoke", "exploratory", "go-no-go", "confirmatory")
+
+
+def result_line(a, effect: str, n: str, floor: str, verdict: str, failures: str) -> str:
+    """One line that keeps the qualifiers a summary would drop."""
+    claim = a.claim or "<claim: give --claim>"
+    tier = a.tier or "<tier: give --tier>"
+    run = a.run or "<run: give --run>"
+    return (f"{claim}: {effect}; {tier}; N = {n}; floor ≈ {floor}; {verdict}"
+            + (f"; {failures}" if failures else "") + f"; {run}")
+
+
+def write_record(a, kind: str, line: str, fields: dict) -> None:
+    if not a.record:
+        return
+    import datetime
+    entry = {"time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "kind": kind,
+             "claim": a.claim, "tier": a.tier, "run": a.run, "line": line,
+             "command": " ".join(sys.argv), **fields}
+    with open(a.record, "a") as f:
+        f.write(json.dumps(entry, default=float) + "\n")
+
+
+def cmd_looks(a: argparse.Namespace) -> int:
+    entries = [json.loads(x) for x in open(a.record) if x.strip()]
+    if a.claim:
+        entries = [e for e in entries if e.get("claim") == a.claim]
+    if not entries:
+        print("no analyses recorded" + (f" for claim {a.claim!r}" if a.claim else ""))
+        return 0
+    claims: dict = {}
+    for e in entries:
+        claims.setdefault(e.get("claim") or "<no claim>", []).append(e)
+    for claim, es in claims.items():
+        metrics = sorted({f"{e.get('col') or e.get('kind')}/{e.get('stat') or '-'}" for e in es})
+        files = sorted({str(e.get("file") or "-") for e in es})
+        tiers = sorted({str(e.get("tier")) for e in es})
+        per_file: dict = {}
+        for e in es:  # the same data analysed twice shouldn't count its failures twice
+            per_file[str(e.get("file") or e.get("run"))] = int(e.get("failed_total") or 0)
+        fails = sum(per_file.values())
+        print(f"{claim}: {len(es)} analyses, {len(metrics)} metric(s), {len(files)} data file(s), "
+              f"tier(s) {', '.join(tiers)}, {es[0]['time']} to {es[-1]['time']}")
+        for e in es:
+            print(f"  {e['time']}  {e['line']}")
+        if fails:
+            print(f"  failed or missing rows in the data analysed: {fails}; report them with the result")
+        strict = [e for e in es if e.get("tier") in ("go-no-go", "confirmatory")]
+        if len(strict) > 1:
+            print(f"  WARNING: analysed {len(strict)} times at go/no-go or confirmatory tier. If these were checks on "
+                  f"growing data, stopping at a good one inflates false positives (rule 7); report every look, and "
+                  f"use the analysis fixed in advance.")
+        ps = [e["p"] for e in es if e.get("p") is not None]
+        if len(metrics) > 1 or len({e.get('file') for e in es}) > 1:
+            print(f"  {len(es)} comparisons for one claim: adjust (`stats.py adjust {' '.join(f'{x:.3g}' for x in ps)}`) "
+                  f"or label the result exploratory")
+    return 0
+
+
 # ── ci ───────────────────────────────────────────────────────────────────────
 
 def show(x: float, log: bool, effect: bool = False) -> str:
@@ -347,6 +414,26 @@ def cmd_ci(a: argparse.Namespace) -> int:
         equivalent = lo < res["ci90"][0] and res["ci90"][1] < hi
         res["verdict"] = "detected" if detected else "equivalent" if equivalent else "inconclusive"
     res["checks"] = checks
+    if two:
+        L = a.log
+        unit_name = a.pair or a.cluster or "rows"
+        if "verdict" in res:
+            verdict = res["verdict"]
+        else:
+            verdict = "detected" if not (res["ci95"][0] <= 0 <= res["ci95"][1]) else "not detected (absence not shown)"
+        f = res["floor"]
+        floor_s = f"±{(math.exp(f) - 1) * 100:.3g}%" if L else f"±{show(f, False)}"
+        lab = "ratio B/A" if L else f"{a.stat} B - A"
+        effect = (f"{lab} {show(res['est'], L, True)} [95% CI {show(res['ci95'][0], L, True)}, "
+                  f"{show(res['ci95'][1], L, True)}]")
+        n_s = (f"{res['n'][0]} {unit_name} (paired)" if a.pair else
+               f"{res['n'][0]} + {res['n'][1]} {unit_name} ({'clustered' if a.cluster else 'unpaired'})")
+        fa, fb = d.failed[d.arms[0]], d.failed[d.arms[1]]
+        failures = f"failed {fa} + {fb} rows" if fa or fb else ""
+        res["line"] = result_line(a, effect, n_s, floor_s, verdict, failures)
+        write_record(a, "ci", res["line"], {"file": a.file, "col": a.col, "stat": a.stat, "log": a.log,
+                                            "a": a.a, "b": a.b, "n": res["n"], "p": res.get("p"),
+                                            "verdict": verdict, "failed_total": fa + fb})
     if a.json:
         out = dict(res)
         if a.log:
@@ -395,6 +482,10 @@ def cmd_ci(a: argparse.Namespace) -> int:
             print("verdict: " + msg)
     for c in checks:
         print(c)
+    if two:
+        print("RESULT: " + res["line"])
+        if not (a.claim and a.tier and a.run):
+            print("note: give --claim, --tier and --run so the RESULT line can be quoted on its own")
     if two and not a.pair:
         print("note: unpaired. If A and B share units (same inputs, seeds, hosts), --pair KEY is usually far tighter.")
     if a.stat != "mean" and min(res["n"]) < BOOT_SMALL_N:
@@ -465,6 +556,10 @@ def cmd_prop(a: argparse.Namespace) -> int:
         det = not (b95[0] <= 0 <= b95[1])
         eq = -a.margin < b90[0] and b90[1] < a.margin
         res["verdict"] = "detected" if det else "equivalent" if eq else "inconclusive"
+    verdict = res.get("verdict") or ("detected" if not (b95[0] <= 0 <= b95[1]) else "not detected (absence not shown)")
+    res["line"] = result_line(a, f"B - A {res['diff']:+.3g} [95% CI {b95[0]:+.3g}, {b95[1]:+.3g}]",
+                              f"{n1} + {n2} items (independent)", f"±{floor:.3g}", verdict, "")
+    write_record(a, "prop", res["line"], {"a": f"{k1}/{n1}", "b": f"{k2}/{n2}", "n": [n1, n2], "verdict": verdict})
     if a.json:
         print(json.dumps(res, indent=1, default=float))
         return 0
@@ -474,6 +569,7 @@ def cmd_prop(a: argparse.Namespace) -> int:
     print(f"P(B's rate > A's rate) = {res['p_b_higher']:.2f}   detection floor (80% power): about ±{floor:.3g}")
     if "verdict" in res:
         print(f"verdict: {res['verdict'].upper()} (margin ±{a.margin:g})")
+    print("RESULT: " + res["line"])
     print("note: assumes A and B were scored on different, independent items. Same items for both: "
           "use per-item 0/1 scores with `ci --pair item`, which is much tighter.")
     return 0
@@ -760,6 +856,17 @@ def main() -> int:
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--json", action="store_true")
     t.set_defaults(fn=cmd_timing)
+
+    for sp in (c, r):
+        sp.add_argument("--claim", help="the claim, as a comparison with a size; goes in the RESULT line")
+        sp.add_argument("--tier", choices=TIERS, help="the experiment's tier; goes in the RESULT line")
+        sp.add_argument("--run", help="run identifier; goes in the RESULT line")
+        sp.add_argument("--record", metavar="FILE", help="append this analysis to a JSON-lines record (see `looks`)")
+
+    k = sub.add_parser("looks", help="analyses recorded per claim: how many, which metrics, checks repeated")
+    k.add_argument("record")
+    k.add_argument("--claim")
+    k.set_defaults(fn=cmd_looks)
 
     d = sub.add_parser("adjust", help="adjust p-values for multiple comparisons")
     d.add_argument("p", nargs="+", type=float)

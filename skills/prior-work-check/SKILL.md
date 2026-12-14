@@ -25,7 +25,8 @@ the wrong id), and treating "someone worked nearby" as "someone did this". The s
    paragraph in a lab's blog post. Search the last six months explicitly; your memory stops before them.
 3. **Never cite from memory.** Every source in a verdict goes through `sources.py check`, with `--expect-title`
    when you have a title. `MISMATCH` means the id belongs to another paper; `NOT-FOUND` means it may not exist.
-   Neither can support a kill.
+   Neither can support a kill. A source recalled from earlier in a long session, or from a summary of it, counts
+   as memory: check it and read it again.
 4. **Open what would kill it.** For any source that would make the idea `taken` or `partly-covered`, read the part
    that decides the question (`sources.py read REF --grep '<terms>'`, or the full text). An abstract or a
    snippet is a lead, not evidence. Record what was read.
@@ -46,6 +47,7 @@ material is not a substitute for it.
 |---|---|---|
 | `taken` | A named source, passed by `check` and read at the relevant part, that reports this result in this setting | A similar title; the same area; a method that could produce the result; an abstract; a source from memory |
 | `partly-covered` | A named source, read, that answers most of the question, plus one sentence on what it leaves unanswered and why that remainder isn't a question worth asking on its own | "Probably covered somewhere"; a remainder nobody wrote down |
+| `measured` | Our own result, quoted with its tier and detection floor, that shows the effect is smaller than what matters (equivalence) or goes the wrong way, from a go/no-go or confirmatory run | An exploratory run; a null that only says "not detected"; a result restated without its floor |
 | `infeasible` | The specific blocker (a tool, access, budget) and what would remove it | "Seems hard" |
 | `out-of-scope` | The scope rule it breaks, as the user or workspace stated it | A focus inferred from an earlier task |
 | `judgement` | The reason in a sentence a later reader can disagree with | "Not interesting" |
@@ -58,6 +60,9 @@ Cases that look like kills and aren't:
   Prior work and the unanswered part in What's left.
 - **Work in progress elsewhere.** A preprint from last week, an open pull request, a talk announcing results:
   record it and tell the user. Whether to compete is their decision, not the check's.
+- **A null from a small run.** "We tried it and saw nothing" from an exploratory or underpowered run says the
+  design couldn't see the effect, not that it isn't there. Park the idea with `revive_if` naming the floor ("a
+  run that can detect 5%; this one's floor was 20%").
 - **A known technique in a new place.** It's worth doing if the new place could change the answer: a different
   failure, a different number, an interaction nobody has seen. Name the change it could show; if you can't, say
   so in the record rather than killing it.
@@ -119,18 +124,23 @@ this format doesn't name (where the idea came from, for example); other tools ma
 status: open          # open | parked | killed (or the workspace's own statuses, e.g. proposal)
 tags: []              # reuse existing tags so ideas can be found together
 checked: YYYY-MM-DD   # the date of this check
-kill_reason:          # killed only: taken | partly-covered | infeasible | out-of-scope | judgement
+kill_reason:          # killed only: taken | partly-covered | measured | infeasible | out-of-scope | judgement
 evidence:             # killed only: verified | unverified | unknown
+steps: []             # what this check actually did: searched, checked, read, rebutted
 revive_if:            # what would reopen it (killed or parked)
 ---
 ```
 
 - **`kill_reason`**: `taken` (a named source contains the result); `partly-covered` (a named source answers most
   of it, and what's left isn't a question worth asking on its own); `infeasible` (blocked by tools, access or budget, which
-  can change); `out-of-scope` (excluded by a scope filter, which can change); `judgement` (judged not worth it;
+  can change); `measured` (our own go/no-go or confirmatory result showed the effect too small or the wrong way;
+  the record quotes the result line whole, with tier and floor); `out-of-scope` (excluded by a scope filter, which can change); `judgement` (judged not worth it;
   the weakest kill, and the first to revisit).
 - **`evidence`**: `verified` only if every source the kill rests on passed `check` **and** its deciding part was
   read (rule 4). `unverified` if any was judged from a snippet, an abstract or memory. `unknown` if not recorded.
+- **`steps`**: the steps that ran, not the ones that should have: `searched`, `checked` (sources.py), `read` (the
+  deciding parts), `rebutted` (for a kill). A step skipped because the answer looked obvious is left out, so a
+  thin check shows as thin.
 - **`revive_if`**: concrete, so a later reader can test it: "a model with open weights at N passes appears", "the
   scope widens to interpretability", "the kill rests on 2501.01234 §4, which only covers dense models".
 - **`parked`**: not a kill. A real question is left, but it isn't being pursued now; say what's left and why.
@@ -157,7 +167,8 @@ Kills go stale and some were wrong when made. When asked to revisit one, or when
    the file; version control has it.
 
 Kills most worth revisiting first: `judgement`, `out-of-scope` and `infeasible` (their reasons expire);
-anything with `evidence` other than `verified`; and kills that rest on a single source.
+anything with `evidence` other than `verified` or `steps` without `rebutted`; and kills that rest on a single
+source.
 
 ## `scripts/sources.py`
 
@@ -185,7 +196,8 @@ version, fetch the PDF with whatever PDF tool the environment has.
 - [ ] Every cited source passed `check`; no id from memory
 - [ ] Every source behind a kill was read at the part that decides it; what was read is recorded
 - [ ] Kill names its source and survived a rebuttal that saw the sources, not the verdict or your summary
-- [ ] Record written: status, kill reason, evidence, revive-if, what's left
+- [ ] No measured kill from an exploratory or inconclusive result (park it, with the floor in revive-if)
+- [ ] Record written: status, kill reason, evidence, steps that ran, revive-if, what's left
 
 ## Credits
 
