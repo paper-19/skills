@@ -48,8 +48,14 @@ the conclusions.
    the comparison, often cutting the N needed several-fold.
 4. **Every result carries its detection floor**: the smallest effect the design would have detected. A null is
    reported as "no effect larger than about X at N", never as "no effect".
-5. **Three outcomes, not two**: detected (the interval excludes zero), shown equivalent (the interval lies inside
-   ±threshold), or inconclusive (neither). Inconclusive is a result about the design, not the idea.
+5. **"Detected" only means "not zero".** It doesn't show a claim of "at least X". Give the threshold as `--margin`,
+   and read the verdict against it:
+   - *detected, beyond the margin (higher or lower)*: the whole 95% interval is past the threshold. Supports "at
+     least X", if that is the direction claimed.
+   - *detected, margin not shown*: real, but the intervals don't settle whether it reaches the threshold.
+   - *detected, smaller than the margin*: real, but the 90% interval lies inside ±threshold. Supports stopping.
+   - *equivalent*: the 90% interval lies inside ±threshold and zero isn't excluded. Supports stopping.
+   - *inconclusive*: none of these. A result about the design, not the idea.
 6. **Interleave and randomise.** Run A and B alternately or in random order, not all of A then all of B, so drift
    (thermals, caches, load, time of day) can't pose as an effect.
 7. **Fix N before a go/no-go test, and don't stop early because a result looks significant.** Checking five times
@@ -72,16 +78,22 @@ the conclusions.
 
 1. **Tier and claim.** Choose the tier; write the claim (rule 1) and, for a go/no-go test, the threshold that ends it.
 2. **Unit.** Name it (rule 2); decide whether A and B can share units (rule 3).
-3. **Spread, and repetitions per level.** From a pilot or earlier run, or a stated guess marked as such. Use the
-   pilot for the spread only, never for the effect size: pilot effects are too noisy to plan on. `stats.py size
+3. **Spread, and repetitions per level.** From a pilot or earlier run, or a stated guess marked as such. Take
+   only the spread from the pilot's numbers, never the effect size: pilot effects are too noisy to plan on. `stats.py size
    pilot.csv --col X --by arm --a A --b B --pair unit --delta D` plans on an upper confidence limit of the pilot's
    spread and prints a range of effect sizes, not one number. When variance has several levels (builds,
    processes, iterations; inputs, repeated measurements), add repetitions at the level whose variance is largest; more
    iterations within one process rarely help (`references/variance.md`).
-4. **Can it come out negative?** For a go/no-go test, size for equivalence (`size ... --equiv`): the N at which the
+4. **Why do runs fail?** Before fixing a go/no-go test, read the pilot's failures, not only its pass rate: all of
+   them if there are few, otherwise about 20 per arm drawn at random. Give each a cause, count the causes per
+   arm, and name the main one. Then ask whether the test would mostly measure that cause instead of the claim (a
+   tool misused, a loop repeating itself, a parser rejecting good answers). If it would, fix the setup and
+   pilot again, or rewrite the claim to be about that cause. A pilot can clear its bar and still measure the wrong
+   thing.
+5. **Can it come out negative?** For a go/no-go test, size for equivalence (`size ... --equiv`): the N at which the
    threshold could be shown not to be met. If the budget can't reach it, the run is exploratory: say so before
    running, and say what floor it will have (`size ... --n N`).
-5. **Write the analysis down**: metric, statistic (mean, median, a percentile), comparison, threshold, and which
+6. **Write the analysis down**: metric, statistic (mean, median, a percentile), comparison, threshold, and which
    comparisons will be made. For confirmatory work, this is fixed; for exploratory work, it is a note of intent.
 
 ## Reading results
@@ -89,13 +101,15 @@ the conclusions.
 | Data | Method | Command |
 |---|---|---|
 | A against B, means, shared units | Paired t on unit means | `ci FILE --col X --by arm --a A --b B --pair unit` |
+| One column of per-unit differences (or ratios) | t against 0 (or on logs, against 1) | `ci FILE --col diff --margin D` (ratios: `--log`) |
+| Some rows of a larger file | Any of these, on the matching rows | `ci ... --filter COL=VALUE` |
 | Several rows per unit (repeats per input) | Average within the unit first | `--pair input` (shared) or `--cluster input` (independent arms) |
 | Timings, speedups, anything skewed or multiplicative | t on logs: ratio of geometric means | `ci ... --log` |
 | Medians, percentiles | Bootstrap over units (runs narrow under ~40 units) | `ci ... --stat median` |
 | Which arm usually wins | P(B > A) for a random unit | printed by `ci` |
 | Pass/fail counts on different items | Jeffreys or Wilson; Beta posteriors for a difference | `prop 14/20 [9/20]` |
 | Pass/fail on the same items for both arms | Paired t on per-item 0/1 | `ci ... --pair item` |
-| "No meaningful difference" | Equivalence: 90% interval inside ±margin | `ci ... --margin D`, `prop ... --margin D` |
+| "No meaningful difference" | 90% interval inside ±margin: equivalent, or detected but smaller than the margin | `ci ... --margin D`, `prop ... --margin D` |
 | A timing series from one run | Warmup, drift, autocorrelation, tails, failures | `timing FILE --col ms` |
 | Several comparisons | Holm (claims) or Benjamini-Hochberg (screening) | `adjust p1 p2 ...` |
 
@@ -111,12 +125,12 @@ Details, assumptions and failure cases: `references/methods.md`.
 ```
 
 For example: "B faster than A: 1.07x [1.03x, 1.11x]; exploratory; N = 12 processes (paired by host); floor ≈
-±0.05x; detected; run sweep-3".
+±0.05x; detected (size not tested); run sweep-3".
 
-`ci` and `prop` print this line as `RESULT:` when given `--claim`, `--tier` and `--run`. **Quote the line whole**
+`ci` and two-arm `prop` print this line as `RESULT:` when given `--claim`, `--tier` and `--run`. **Quote the line whole**
 wherever the result goes next (notes, summaries, idea records, a decision): a paraphrase keeps the verdict and drops
 the tier and floor, and an exploratory null then reads as "it doesn't work". Without a margin, a null is written
-"not detected (absence not shown)", never "no effect".
+"not detected (absence not shown)", never "no effect", and a detection "detected (size not tested)".
 
 **Record every analysis of a claim** with `--record FILE` (one file for the work, on persistent storage), including
 the ones that looked uninteresting. `stats.py looks FILE` then counts, across sessions, how many analyses, metrics
@@ -147,19 +161,24 @@ header row, or JSON lines (dotted names reach nested fields: `--col notes.median
 
 ```
 stats.py ci FILE --col X [--by G --a A --b B] [--pair KEY | --cluster KEY] [--log] [--stat mean|median|pNN]
-            [--margin M] [--expect A:B] [--json]
+            [--margin M] [--expect A:B] [--filter COL=VALUE ...] [--json]
     estimate with 95% and 90% intervals, p, detection floor, P(B > A); failures, arm counts, confounded columns;
-    with --margin a verdict: DETECTED, EQUIVALENT or INCONCLUSIVE
+    with --margin a verdict: DETECTED, then BEYOND THE MARGIN (HIGHER or LOWER), MARGIN NOT SHOWN or SMALLER THAN THE
+    MARGIN; EQUIVALENT; or INCONCLUSIVE
+    without --by: describes one column; with --margin, --claim, --tier, --run or --record, tests it against 0 (--log: 1)
+    --filter keeps matching rows (COL!=VALUE excludes; repeat to combine) and is named in the RESULT line
 stats.py prop K/N [K/N] [--margin M]
     Jeffreys and Wilson intervals; Beta-posterior interval for B - A (Newcombe alongside); floor
 stats.py size (--sd S | --p P | FILE --col X [--by ... --pair KEY] [--log]) (--delta D | --n N) [--equiv] [--fail R]
     units needed over a range of effect sizes, planned on the 80% upper limit of a pilot's SD; or the floor at N
+    for a pilot column of per-unit differences, add --paired
 stats.py timing FILE --col X [--warmup auto|N]
     warmup cut (MSER-5), median/p90/p99 with CIs; flags drift, autocorrelation, outliers, failures, long warmup
-stats.py adjust P [P ...] [--method holm|bh]
+stats.py adjust P [P ...] [--method holm|bh] [--labels NAME ...]
+    adjusted p-values; --labels says what each compares, and is required with --record
 stats.py looks RECORD [--claim TEXT]
     per claim: analyses, metrics, tiers, every RESULT line; warns on repeated go/no-go looks; p-values to adjust
-ci and prop also take --claim TEXT --tier smoke|exploratory|go-no-go|confirmatory --run ID --record FILE
+ci, prop (two arms) and adjust also take --claim TEXT --tier smoke|exploratory|go-no-go|confirmatory --run ID --record FILE
 ```
 
 Methods were chosen by coverage on simulated data, where t intervals on means and on logs held ~95% at 5–40
@@ -170,6 +189,7 @@ units and bootstrap intervals held 90–94% (`references/methods.md`). Checked a
 - [ ] Tier chosen before running; conclusions within the tier's row
 - [ ] Claim stated as a comparison with the smallest effect that matters
 - [ ] Unit of replication named; analysis at that unit; paired where possible
+- [ ] Before a go/no-go test: pilot failures read in each arm, main cause named, and it isn't what the test measures
 - [ ] N sized from a pilot or a stated guess; a go/no-go test can come out negative (or is relabelled exploratory)
 - [ ] N fixed before a go/no-go test; no stopping on significance
 - [ ] A and B interleaved or randomised; no setup factor coincides with the arm

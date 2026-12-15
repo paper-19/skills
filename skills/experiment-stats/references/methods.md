@@ -33,9 +33,13 @@
 
 ## Equivalence
 
-Two one-sided tests: the effect is within ±M if the 90% interval lies inside ±M. M is chosen before the data,
-and is the same number used for sizing. Showing equivalence needs more units than detecting a difference of the
+Two one-sided tests: the effect is within ±M if the 90% interval lies inside ±M. That can hold while the 95%
+interval excludes zero: the effect is real and smaller than M, reported as "detected, smaller than the margin".
+M is chosen before the data, and is the same number used for sizing. Showing equivalence needs more units than detecting a difference of the
 same size; a go/no-go test sized only for detection usually can't come out negative.
+
+To show the opposite, that an effect is at least M, the whole 95% interval must lie beyond M on the side claimed. An
+effect whose true size is exactly M will almost never show that, so size the test for the larger effect expected.
 
 ## P(B > A)
 

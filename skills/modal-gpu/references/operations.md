@@ -8,6 +8,7 @@ slow. Money is in `cost.md`.
 1. Concurrency: the workspace GPU limit
 2. The watchdog
 3. Hung or slow?
+4. Long requests at once on one server
 
 ## 1. Concurrency: the workspace GPU limit
 
@@ -89,3 +90,25 @@ wastes what it has done; leaving a hung one bills until the timeout. Look before
 | GPU busy, no new results | slow or a far bigger shape than intended | check the shape and the last `rec.beat()` progress |
 | Container older than its timeout should allow | billing until the timeout or a retry | `running` again; stop if it's a retry of the same failure |
 | `spend` lists a run that started but never finished | it was killed (timeout, preemption, stop) | find it in `modal app logs`; add a watchdog limit |
+
+## 4. Long requests at once on one server
+
+This is concurrency inside one container, separate from the GPU limit in §1. A server that keeps each request's
+state in a GPU cache (a KV cache, for text generation) can hold only so many long requests. Past that it evicts
+state and recomputes it, so the GPU looks busy while requests crawl.
+
+Before sending several at once:
+
+    safe number at once = cache size in tokens ÷ longest request in tokens, rounded down
+
+- **Cache size**: what the server reports at startup, after the weights have loaded, on the GPU you will use. It
+  changes with the card and the memory settings.
+- **Longest request**: input plus the most it may generate. For a conversation, its length at the **last** turn,
+  since each turn carries the ones before it.
+- **Below 1**, even one request doesn't fit: shorten it, or use more memory.
+
+For example, a 200,000-token cache and conversations that grow to 60,000 tokens: 3 at once, not 4. Requests that
+share a long common prefix may fit in greater numbers; treat that as something to measure, not assume.
+
+**Warning sign: a falling cache hit rate** as a run goes on, usually with evictions or preemptions in the server's
+log. Log the rate with the run's progress, and if it falls, lower the number at once instead of waiting it out.

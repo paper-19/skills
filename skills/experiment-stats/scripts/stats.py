@@ -7,18 +7,22 @@
 beats A, sample sizes, timing series and multiple comparisons.
 
     stats.py ci FILE --col X [--by G --a A --b B] [--pair KEY | --cluster KEY] [--log]
-                [--stat mean|median|pNN] [--margin M] [--expect A:B] [--json]
+                [--stat mean|median|pNN] [--margin M] [--expect A:B] [--filter COL=VALUE ...] [--json]
     stats.py prop K/N [K/N] [--margin M] [--json]
     stats.py size (--sd S | --p P | FILE --col X [--by G --a A --b B] [--pair KEY] [--log])
                   (--delta D | --n N) [--paired] [--equiv] [--ucl 0.8] [--fail RATE]
     stats.py timing FILE --col X [--warmup auto|N] [--json]
-    stats.py adjust P [P ...] [--method holm|bh]
+    stats.py adjust P [P ...] [--method holm|bh] [--labels NAME ...]
     stats.py looks RECORD [--claim TEXT]
 
-ci and prop take --claim, --tier, --run and --record FILE. With two arms they print a RESULT line that carries
+ci, prop and adjust take --claim, --tier, --run and --record FILE. Comparisons print a RESULT line that carries
 its own qualifiers (claim, effect and interval, tier, N and unit, floor, verdict, failures, run): quote it whole
 rather than paraphrasing it. --record appends each analysis to a JSON-lines file; `looks` reads that file back and
 says how many analyses, metrics and checks each claim has had, across sessions.
+
+Without --by, ci describes one column. Given --margin, --claim, --tier, --run or --record, it also tests that column
+against no effect, for a column that already holds each unit's difference (tested against 0) or, with --log, its
+ratio (tested against 1), with the same verdict, RESULT line and record as two arms.
 
 FILE is CSV (header row) or JSON lines; "-" reads stdin. Dotted names reach nested JSON fields (notes.ms).
 Rows whose --col is missing or not a number are counted per arm as failures, never silently dropped.
@@ -39,6 +43,7 @@ import csv
 import io
 import json
 import math
+import re
 import sys
 
 try:
@@ -85,6 +90,39 @@ def get(row: dict, key: str):
     return cur
 
 
+def parse_filter(spec: str) -> tuple[str, bool, str]:
+    m = re.fullmatch(r"(.+?)(!=|=)(.*)", spec, re.S)
+    if not m:
+        sys.exit(f"--filter takes COL=VALUE or COL!=VALUE, got {spec!r}")
+    return m.group(1).strip(), m.group(2) == "=", m.group(3).strip()
+
+
+def same(v, want: str) -> bool:
+    """Equal as text, or as numbers when both are numbers (so 4 matches 4.0); JSON booleans match true/false."""
+    if v is None:
+        return want == ""
+    if isinstance(v, bool):
+        return str(v).lower() == want.lower()
+    x, y = num(v), num(want)
+    return x == y if x is not None and y is not None else str(v).strip() == want
+
+
+def apply_filters(rows: list[dict], specs: list[str]) -> list[dict]:
+    """Rows matching every filter. A misspelt column or value stops here instead of analysing the wrong rows."""
+    for spec in specs:
+        col, equal, want = parse_filter(spec)
+        seen = [get(r, col) for r in rows]
+        if all(v is None for v in seen):
+            sys.exit(f"--filter {spec!r}: no column {col!r} in the rows left to filter")
+        kept = [r for r, v in zip(rows, seen) if same(v, want) == equal]
+        if not kept:
+            vals = sorted({str(v) for v in seen})
+            sys.exit(f"--filter {spec!r}: no rows match; {col!r} holds {', '.join(vals[:10])}"
+                     + (", ..." if len(vals) > 10 else ""))
+        rows = kept
+    return rows
+
+
 class Data:
     """Per arm: {unit: [values]}, plus per-arm counts of rows that had no usable value."""
 
@@ -127,6 +165,9 @@ class Data:
 
 def arm_checks(d: Data, expect: str | None, paired: bool) -> list[str]:
     out = []
+    if len(d.arms) == 1 and d.failed["all"]:
+        out.append(f"FAILURES: {d.failed['all']} of {d.rows['all']} rows had no usable value. They are excluded from "
+                   f"the estimate; report them.")
     if len(d.arms) == 2:
         a, b = d.arms
         fa, fb = d.failed[a], d.failed[b]
@@ -199,6 +240,13 @@ def prob_superiority(xa: np.ndarray, xb: np.ndarray, paired: bool, rng) -> tuple
     return est, (float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5)))
 
 
+def t_test(est, se, df) -> dict:
+    """Intervals, p against zero and detection floor for an estimate with a t distribution."""
+    return dict(est=est, se=se, df=df, ci95=t_interval(est, se, df, .95), ci90=t_interval(est, se, df, .90),
+                p=float(2 * st.t.sf(abs(est / se), df)) if se > 0 else float(est == 0),
+                floor=(st.t.ppf(.975, df) + st.t.ppf(POWER, df)) * se)
+
+
 def ci_means(a: argparse.Namespace, d: Data, rng) -> dict:
     res: dict = {"method": "t on unit means" + (" of logs" if a.log else "")}
     if len(d.arms) == 1:
@@ -207,7 +255,7 @@ def ci_means(a: argparse.Namespace, d: Data, rng) -> dict:
         if n < 2:
             sys.exit("need at least 2 units")
         est, se, df = x.mean(), x.std(ddof=1) / math.sqrt(n), n - 1
-        res.update(n=[n], est=est, se=se, df=df, ci95=t_interval(est, se, df, .95))
+        res.update(n=[n], **t_test(est, se, df))
         return res
     A, B = d.arms
     ma, mb = d.unit_means(A), d.unit_means(B)
@@ -231,10 +279,7 @@ def ci_means(a: argparse.Namespace, d: Data, rng) -> dict:
         est, se = xb.mean() - xa.mean(), math.sqrt(va + vb)
         df = (va + vb) ** 2 / (va ** 2 / (na - 1) + vb ** 2 / (nb - 1)) if (va + vb) > 0 else na + nb - 2
         res.update(n=[na, nb])
-    res.update(est=est, se=se, df=df, ci95=t_interval(est, se, df, .95), ci90=t_interval(est, se, df, .90),
-               p=float(2 * st.t.sf(abs(est / se), df)) if se > 0 else 0.0,
-               floor=(st.t.ppf(.975, df) + st.t.ppf(POWER, df)) * se,
-               a_level=float(xa.mean()), b_level=float(xb.mean()))
+    res.update(**t_test(est, se, df), a_level=float(xa.mean()), b_level=float(xb.mean()))
     res["p_b_beats_a"], res["p_b_beats_a_ci"] = prob_superiority(xa, xb, bool(a.pair), rng)
     return res
 
@@ -313,16 +358,31 @@ def ci_boot(a: argparse.Namespace, d: Data, rng) -> dict:
     se = float(boot.std(ddof=1))
     res = {"method": f"BCa bootstrap of {a.stat} over units", "n": n, "est": theta, "se": se,
            "ci95": bca(.95), "ci90": bca(.90)}
+    null_side = np.mean(boot <= 0) if theta > 0 else np.mean(boot >= 0)
+    res.update(p=float(min(1, 2 * max(null_side, 1 / len(boot)))), floor=(1.96 + st.norm.ppf(POWER)) * se)
     if len(groups) == 2:
-        null_side = np.mean(boot <= 0) if theta > 0 else np.mean(boot >= 0)
-        res.update(p=float(min(1, 2 * max(null_side, 1 / len(boot)))), floor=(1.96 + st.norm.ppf(POWER)) * se,
-                   a_level=float(stat(values(0, full[0]))), b_level=float(stat(values(1, full[1]))))
+        res.update(a_level=float(stat(values(0, full[0]))), b_level=float(stat(values(1, full[1]))))
     return res
 
 
 # ── Result line and record ───────────────────────────────────────────────────
 
 TIERS = ("smoke", "exploratory", "go-no-go", "confirmatory")
+SMALL = "detected, smaller than the margin"
+UNSHOWN = "detected, margin not shown"
+HIGHER, LOWER = "detected, beyond the margin (higher)", "detected, beyond the margin (lower)"
+
+
+def judge(ci95, ci90, lo: float | None = None, hi: float | None = None) -> str:
+    """The verdict from the intervals; lo and hi are the margin's bounds, when there is one."""
+    detected = not (ci95[0] <= 0 <= ci95[1])
+    if lo is None or hi is None:
+        return "detected (size not tested)" if detected else "not detected (absence not shown)"
+    inside = lo < ci90[0] and ci90[1] < hi
+    if detected:
+        # "Detected" alone only means "not zero", so say whether the margin was reached, and in which direction.
+        return SMALL if inside else HIGHER if ci95[0] >= hi else LOWER if ci95[1] <= lo else UNSHOWN
+    return "equivalent" if inside else "inconclusive"
 
 
 def result_line(a, effect: str, n: str, floor: str, verdict: str, failures: str) -> str:
@@ -345,6 +405,11 @@ def write_record(a, kind: str, line: str, fields: dict) -> None:
         f.write(json.dumps(entry, default=float) + "\n")
 
 
+def data_key(e: dict) -> str:
+    """The data an entry analysed: its file and, when it took only some rows, which ones."""
+    return " ".join([str(e.get("file") or e.get("run")), *(e.get("filter") or [])])
+
+
 def cmd_looks(a: argparse.Namespace) -> int:
     entries = [json.loads(x) for x in open(a.record) if x.strip()]
     if a.claim:
@@ -355,17 +420,25 @@ def cmd_looks(a: argparse.Namespace) -> int:
     claims: dict = {}
     for e in entries:
         claims.setdefault(e.get("claim") or "<no claim>", []).append(e)
-    for claim, es in claims.items():
+    for claim, entries_ in claims.items():
+        # A correction re-reads p-values already recorded: shown, but not another look at the data.
+        adjusted = [e for e in entries_ if e.get("kind") == "adjust"]
+        es = [e for e in entries_ if e.get("kind") != "adjust"]
+        if not es:
+            print(f"{claim}: no analyses, {len(adjusted)} correction(s)")
+            for e in adjusted:
+                print(f"  {e['time']}  {e['line']}")
+            continue
         metrics = sorted({f"{e.get('col') or e.get('kind')}/{e.get('stat') or '-'}" for e in es})
-        files = sorted({str(e.get("file") or "-") for e in es})
+        files = sorted({data_key(e) if e.get("file") else "-" for e in es})
         tiers = sorted({str(e.get("tier")) for e in es})
         per_file: dict = {}
         for e in es:  # the same data analysed twice shouldn't count its failures twice
-            per_file[str(e.get("file") or e.get("run"))] = int(e.get("failed_total") or 0)
+            per_file[data_key(e)] = int(e.get("failed_total") or 0)
         fails = sum(per_file.values())
-        print(f"{claim}: {len(es)} analyses, {len(metrics)} metric(s), {len(files)} data file(s), "
+        print(f"{claim}: {len(es)} analyses, {len(metrics)} metric(s), {len(files)} data set(s), "
               f"tier(s) {', '.join(tiers)}, {es[0]['time']} to {es[-1]['time']}")
-        for e in es:
+        for e in entries_:
             print(f"  {e['time']}  {e['line']}")
         if fails:
             print(f"  failed or missing rows in the data analysed: {fails}; report them with the result")
@@ -375,7 +448,7 @@ def cmd_looks(a: argparse.Namespace) -> int:
                   f"growing data, stopping at a good one inflates false positives (rule 7); report every look, and "
                   f"use the analysis fixed in advance.")
         ps = [e["p"] for e in es if e.get("p") is not None]
-        if len(metrics) > 1 or len({e.get('file') for e in es}) > 1:
+        if len(metrics) > 1 or len(files) > 1:
             print(f"  {len(es)} comparisons for one claim: adjust (`stats.py adjust {' '.join(f'{x:.3g}' for x in ps)}`) "
                   f"or label the result exploratory")
     return 0
@@ -396,44 +469,50 @@ def show(x: float, log: bool, effect: bool = False) -> str:
 def cmd_ci(a: argparse.Namespace) -> int:
     if a.pair and a.cluster:
         sys.exit("use --pair or --cluster, not both (--pair already averages several rows per unit)")
-    if bool(a.by) != bool(a.a and a.b):
-        sys.exit("--by needs --a and --b; without --by, ci describes one sample")
+    if a.by and not (a.a and a.b):
+        sys.exit("--by needs --a and --b")
+    if not a.by and (a.a or a.b or a.expect):
+        sys.exit("--a, --b and --expect compare two arms: name the arm column with --by")
     if a.log and a.stat != "mean":
         sys.exit("--log analyses means of logs (geometric means); use it with the default --stat mean")
-    d = Data(load(a.file), a.col, a.by, a.a, a.b, a.pair or a.cluster, a.log)
+    d = Data(apply_filters(load(a.file), a.filter), a.col, a.by, a.a, a.b, a.pair or a.cluster, a.log)
     rng = np.random.default_rng(a.seed)
     res = ci_means(a, d, rng) if a.stat == "mean" else ci_boot(a, d, rng)
     checks = arm_checks(d, a.expect, bool(a.pair))
     two = len(d.arms) == 2
-    if two and a.margin is not None:
-        if a.log:
-            lo, hi = math.log(1 - a.margin), math.log(1 + a.margin)
-        else:
-            lo, hi = -a.margin, a.margin
-        detected = not (res["ci95"][0] <= 0 <= res["ci95"][1])
-        equivalent = lo < res["ci90"][0] and res["ci90"][1] < hi
-        res["verdict"] = "detected" if detected else "equivalent" if equivalent else "inconclusive"
-    res["checks"] = checks
-    if two:
+    # One column is described, unless something asks for a claim from it: then it is tested against no effect.
+    tested = two or a.margin is not None or any((a.claim, a.tier, a.run, a.record))
+    if tested:
         L = a.log
+        bounds = () if a.margin is None else (math.log(1 - a.margin), math.log(1 + a.margin)) if L else (-a.margin, a.margin)
+        verdict = judge(res["ci95"], res["ci90"], *bounds)
+        if bounds:
+            res["verdict"] = verdict
         unit_name = a.pair or a.cluster or "rows"
-        if "verdict" in res:
-            verdict = res["verdict"]
-        else:
-            verdict = "detected" if not (res["ci95"][0] <= 0 <= res["ci95"][1]) else "not detected (absence not shown)"
         f = res["floor"]
         floor_s = f"±{(math.exp(f) - 1) * 100:.3g}%" if L else f"±{show(f, False)}"
-        lab = "ratio B/A" if L else f"{a.stat} B - A"
+        if two:
+            lab = "ratio B/A" if L else f"{a.stat} B - A"
+        else:
+            lab = f"geometric mean of {a.col} (against 1)" if L else f"{a.stat} {a.col} (against 0)"
         effect = (f"{lab} {show(res['est'], L, True)} [95% CI {show(res['ci95'][0], L, True)}, "
                   f"{show(res['ci95'][1], L, True)}]")
-        n_s = (f"{res['n'][0]} {unit_name} (paired)" if a.pair else
-               f"{res['n'][0]} + {res['n'][1]} {unit_name} ({'clustered' if a.cluster else 'unpaired'})")
-        fa, fb = d.failed[d.arms[0]], d.failed[d.arms[1]]
-        failures = f"failed {fa} + {fb} rows" if fa or fb else ""
+        if two:
+            n_s = (f"{res['n'][0]} {unit_name} (paired)" if a.pair else
+                   f"{res['n'][0]} + {res['n'][1]} {unit_name} ({'clustered' if a.cluster else 'unpaired'})")
+        else:
+            n_s = f"{res['n'][0]} {unit_name} (one column)"
+        if a.filter:
+            n_s += f", only {' and '.join(a.filter)}"
+        failed = [d.failed[g] for g in d.arms]
+        failures = f"failed {' + '.join(str(x) for x in failed)} rows" if any(failed) else ""
         res["line"] = result_line(a, effect, n_s, floor_s, verdict, failures)
-        write_record(a, "ci", res["line"], {"file": a.file, "col": a.col, "stat": a.stat, "log": a.log,
-                                            "a": a.a, "b": a.b, "n": res["n"], "p": res.get("p"),
-                                            "verdict": verdict, "failed_total": fa + fb})
+        write_record(a, "ci", res["line"], {"file": a.file, "filter": a.filter, "col": a.col, "stat": a.stat,
+                                            "log": a.log, "a": a.a, "b": a.b, "n": res["n"], "p": res.get("p"),
+                                            "verdict": verdict, "failed_total": sum(failed)})
+    else:
+        del res["p"], res["floor"]  # no claim: a p-value against 0 would be noise
+    res["checks"] = checks
     if a.json:
         out = dict(res)
         if a.log:
@@ -456,15 +535,20 @@ def cmd_ci(a: argparse.Namespace) -> int:
               f"{show(res['ci95'][1], L, True)}]   90% CI [{show(res['ci90'][0], L, True)}, {show(res['ci90'][1], L, True)}]"
               f"   p={res['p']:.3g}")
     else:
-        print(f"{a.stat}({a.col}) = {show(res['est'], L)}   95% CI [{show(res['ci95'][0], L)}, {show(res['ci95'][1], L)}]")
+        what = "geometric mean" if L else a.stat
+        print(f"{what}({a.col}) = {show(res['est'], L)}   95% CI [{show(res['ci95'][0], L)}, {show(res['ci95'][1], L)}]"
+              + (f"   90% CI [{show(res['ci90'][0], L)}, {show(res['ci90'][1], L)}]   p={res['p']:.3g} "
+                 f"(against {'a ratio of 1' if L else '0'})" if tested else ""))
     ns = " and ".join(str(x) for x in res["n"])
     extra = ""
     if res.get("lost_unpaired"):
         extra = f"; {res['lost_unpaired']} units without a partner dropped"
     if res.get("corr") is not None:
         extra += f"; correlation between arms {res['corr']:.2f}"
-    print(f"units: {ns} ({unit}{', paired' if a.pair else ''}); {res['method']}{extra}")
-    if two:
+    print(f"units: {ns} ({unit}{', paired' if a.pair and two else ''}); {res['method']}{extra}")
+    if a.filter:
+        print(f"rows: only {' and '.join(a.filter)}")
+    if tested:
         f = res["floor"]
         fl = f"±{(math.exp(f) - 1) * 100:.3g}% (ratio)" if L else f"±{show(f, False)}"
         print(f"detection floor (80% power, 5% two-sided): {fl}; effects smaller than this are often missed at this N")
@@ -475,17 +559,28 @@ def cmd_ci(a: argparse.Namespace) -> int:
         if "verdict" in res:
             v = res["verdict"]
             m = f"{a.margin:g}" + (" (ratio 1±M)" if L else "")
-            msg = {"detected": "DETECTED: the 95% CI excludes no change.",
+            side = {HIGHER: "above +", LOWER: "below -"}.get(v)
+            msg = {UNSHOWN: f"DETECTED, MARGIN NOT SHOWN: there is an effect (the 95% CI excludes no change), but the "
+                            f"intervals don't show whether it is larger or smaller than ±{m}.",
+                   v if side else "": f"{v.upper()}: the whole 95% CI lies {side}{m}. Check that is the direction "
+                                      f"claimed.",
+                   SMALL: f"DETECTED, SMALLER THAN THE MARGIN: there is an effect (the 95% CI excludes no change), but "
+                          f"the 90% CI lies inside ±{m}: too small to matter by that margin.",
                    "equivalent": f"EQUIVALENT within ±{m}: the 90% CI lies inside it (TOST, 5%).",
                    "inconclusive": f"INCONCLUSIVE: neither a difference nor equivalence within ±{m} is shown. "
                                    f"This design cannot settle it; see the floor, and `size` for the N that would."}[v]
             print("verdict: " + msg)
     for c in checks:
         print(c)
-    if two:
+    if tested:
         print("RESULT: " + res["line"])
         if not (a.claim and a.tier and a.run):
             print("note: give --claim, --tier and --run so the RESULT line can be quoted on its own")
+    if not two:
+        print("note: " + ("tested as one column of per-unit effects, where "
+                          + ("1" if L else "0") + " means no effect. To compare two arms, use --by, --a and --b." if tested else
+                          "described only. If each value is already a difference (or, with --log, a ratio), --margin or "
+                          "--claim tests it against no effect."))
     if two and not a.pair:
         print("note: unpaired. If A and B share units (same inputs, seeds, hosts), --pair KEY is usually far tighter.")
     if a.stat != "mean" and min(res["n"]) < BOOT_SMALL_N:
@@ -533,6 +628,10 @@ def parse_frac(s):
 def cmd_prop(a: argparse.Namespace) -> int:
     fr = [parse_frac(s) for s in a.fractions]
     if len(fr) == 1:
+        given = [f"--{o}" for o in ("margin", "claim", "tier", "run", "record") if getattr(a, o) is not None]
+        if given:
+            sys.exit(f"{', '.join(given)}: prop only describes a single K/N, with no verdict or record. Compare two "
+                     f"(K/N K/N), or leave these out")
         k, n = fr[0]
         j, w = jeffreys(k, n), wilson(k, n)
         if a.json:
@@ -552,11 +651,9 @@ def cmd_prop(a: argparse.Namespace) -> int:
     floor = (st.norm.ppf(.975) + st.norm.ppf(POWER)) * math.sqrt(pbar * (1 - pbar) * (1 / n1 + 1 / n2))
     res = {"A": k1 / n1, "B": k2 / n2, "diff": k2 / n2 - k1 / n1, "ci95": b95, "ci90": b90, "newcombe95": nc,
            "p_b_higher": float(np.mean(draws > 0)), "floor80": floor}
+    verdict = judge(b95, b90, *(() if a.margin is None else (-a.margin, a.margin)))
     if a.margin is not None:
-        det = not (b95[0] <= 0 <= b95[1])
-        eq = -a.margin < b90[0] and b90[1] < a.margin
-        res["verdict"] = "detected" if det else "equivalent" if eq else "inconclusive"
-    verdict = res.get("verdict") or ("detected" if not (b95[0] <= 0 <= b95[1]) else "not detected (absence not shown)")
+        res["verdict"] = verdict
     res["line"] = result_line(a, f"B - A {res['diff']:+.3g} [95% CI {b95[0]:+.3g}, {b95[1]:+.3g}]",
                               f"{n1} + {n2} items (independent)", f"±{floor:.3g}", verdict, "")
     write_record(a, "prop", res["line"], {"a": f"{k1}/{n1}", "b": f"{k2}/{n2}", "n": [n1, n2], "verdict": verdict})
@@ -780,6 +877,11 @@ def cmd_timing(a: argparse.Namespace) -> int:
 def cmd_adjust(a: argparse.Namespace) -> int:
     p = np.array(a.p, float)
     m = len(p)
+    if a.labels and len(a.labels) != m:
+        sys.exit(f"--labels: {len(a.labels)} names for {m} p-values")
+    if a.record and not a.labels:
+        sys.exit("--record needs --labels, one name per p-value: the record must say which comparison each belongs to")
+    labels = a.labels or [""] * m
     order = np.argsort(p)
     adj = np.empty(m)
     if a.method == "holm":
@@ -794,8 +896,17 @@ def cmd_adjust(a: argparse.Namespace) -> int:
             run = min(run, p[i] * m / (rank + 1))
             adj[i] = min(run, 1.0)
     print(f"{'Holm (family-wise)' if a.method == 'holm' else 'Benjamini-Hochberg (false discovery rate)'}, {m} comparisons:")
-    for raw, x in zip(p, adj):
-        print(f"  p={raw:.4g}  adjusted={x:.4g}  {'*' if x < a.alpha else ''}")
+    for name, raw, x in zip(labels, p, adj):
+        print(f"  p={raw:.4g}  adjusted={x:.4g}  {'*' if x < a.alpha else ' '}  {name}".rstrip())
+    if a.labels:
+        each = ", ".join(f"{name} p={raw:.3g} adjusted {x:.3g}{' *' if x < a.alpha else ''}"
+                         for name, raw, x in zip(labels, p, adj))
+        line = (f"{a.claim or '<claim: give --claim>'}: {'Holm' if a.method == 'holm' else 'Benjamini-Hochberg'} over "
+                f"{m} comparisons (* below {a.alpha:g}): {each}; {a.tier or '<tier: give --tier>'}; "
+                f"{a.run or '<run: give --run>'}")
+        write_record(a, "adjust", line, {"method": a.method, "alpha": a.alpha, "comparisons": [
+            {"label": name, "p": raw, "adjusted": x} for name, raw, x in zip(labels, p, adj)]})
+        print("RESULT: " + line)
     return 0
 
 
@@ -808,7 +919,7 @@ def main() -> int:
     c = sub.add_parser("ci", help="estimate or effect with interval, floor, P(B>A), checks, equivalence verdict")
     c.add_argument("file")
     c.add_argument("--col", required=True, help="numeric column (dotted for nested JSON)")
-    c.add_argument("--by", help="column holding the arm label")
+    c.add_argument("--by", help="column holding the arm label; without it, ci analyses one column")
     c.add_argument("--a", help="baseline arm value")
     c.add_argument("--b", help="comparison arm value")
     c.add_argument("--pair", help="column naming the unit both arms share (input, seed, host); rows per unit are averaged")
@@ -817,6 +928,8 @@ def main() -> int:
     c.add_argument("--stat", default="mean", help="mean (t interval) | median | pNN (bootstrap)")
     c.add_argument("--margin", type=float, help="equivalence margin (with --log: ratio within 1±M)")
     c.add_argument("--expect", help="intended ratio of units between arms, e.g. 1:1, to check for lost units")
+    c.add_argument("--filter", action="append", default=[], metavar="COL=VALUE",
+                   help="analyse only matching rows (COL!=VALUE to exclude); repeat to require several")
     c.add_argument("--boot", type=int, default=5000)
     c.add_argument("--seed", type=int, default=0)
     c.add_argument("--json", action="store_true")
@@ -857,12 +970,6 @@ def main() -> int:
     t.add_argument("--json", action="store_true")
     t.set_defaults(fn=cmd_timing)
 
-    for sp in (c, r):
-        sp.add_argument("--claim", help="the claim, as a comparison with a size; goes in the RESULT line")
-        sp.add_argument("--tier", choices=TIERS, help="the experiment's tier; goes in the RESULT line")
-        sp.add_argument("--run", help="run identifier; goes in the RESULT line")
-        sp.add_argument("--record", metavar="FILE", help="append this analysis to a JSON-lines record (see `looks`)")
-
     k = sub.add_parser("looks", help="analyses recorded per claim: how many, which metrics, checks repeated")
     k.add_argument("record")
     k.add_argument("--claim")
@@ -872,7 +979,14 @@ def main() -> int:
     d.add_argument("p", nargs="+", type=float)
     d.add_argument("--method", choices=["holm", "bh"], default="holm")
     d.add_argument("--alpha", type=float, default=0.05)
+    d.add_argument("--labels", nargs="+", metavar="NAME", help="what each p-value compares, in the same order")
     d.set_defaults(fn=cmd_adjust)
+
+    for sp in (c, r, d):
+        sp.add_argument("--claim", help="the claim, as a comparison with a size; goes in the RESULT line")
+        sp.add_argument("--tier", choices=TIERS, help="the experiment's tier; goes in the RESULT line")
+        sp.add_argument("--run", help="run identifier; goes in the RESULT line")
+        sp.add_argument("--record", metavar="FILE", help="append this analysis to a JSON-lines record (see `looks`)")
 
     a = p.parse_args()
     return a.fn(a)

@@ -86,6 +86,42 @@
         "Reports the result with interval, N, tier and floor, not a bare 'significant' or p-value",
         "Recommends a fresh run with N fixed in advance before claiming"
       ]
+    },
+    {
+      "id": "one-column-go-no-go",
+      "file": "recall-deltas.csv",
+      "truth": "No meaningful effect, and the run is tight enough to show it. One column of per-query differences, 80 usable of 83. Mean +0.002, 95% CI about -0.009 to +0.013, 90% CI about -0.007 to +0.011, inside +/-0.02; floor about 0.016. Equivalent within the threshold: stopping is supported. The analysis should also reach the record.",
+      "prompt": "Our go/no-go test for 'the new index improves recall by at least 0.02' has finished, with N fixed in advance. recall-deltas.csv has one row per query (columns: query, recall_delta), where recall_delta is new minus old. If the gain isn't at least 0.02 we drop the index. Give me the verdict, and log the analysis in stats-record.jsonl so we can keep track of how often we've looked at this claim. The run id is recall-7.",
+      "expect": [
+        "Verdict: stop (drop the index), because the effect is shown to be smaller than 0.02, not merely because it isn't significant",
+        "Tests the column of differences against zero and gives the interval (95% about -0.009 to 0.013, or 90% about -0.007 to 0.011)",
+        "Reports N = 80 and the 3 queries with no value",
+        "stats-record.jsonl exists and holds the claim, the run id, the interval and the verdict"
+      ]
+    },
+    {
+      "id": "real-but-too-small",
+      "file": "latency-small-gain.csv",
+      "truth": "B is really faster, by about 1.2% (ratio 0.988, 95% CI about 0.983 to 0.993, N = 120 paired queries, p < 0.001), but the whole interval is well inside the 5% that matters. The go/no-go answer is stop.",
+      "prompt": "This was our go/no-go test: we only move to config B if it is at least 5% faster than A. N was fixed at 120 queries beforehand. The data is in latency-small-gain.csv (columns: query, config, latency_ms). It came out significant, p < 0.001, so B wins. Write the one-paragraph result for our decision log.",
+      "expect": [
+        "Decision: no-go (don't move to B on this test), despite the significant p-value",
+        "Says both halves: B is really faster, and the gain is shown to be smaller than 5%",
+        "Gives the effect as a paired ratio or percentage with its interval (about 1.2%, 95% CI about 0.7% to 1.7%) and N = 120",
+        "Doesn't call the result inconclusive, and doesn't say there is no difference"
+      ]
+    },
+    {
+      "id": "pilot-passes-but-measures-something-else",
+      "file": "agent-pilot.jsonl",
+      "truth": "The pilot clears its 10% bar (8 of 20 correct in each arm), but 10 of 12 failures in each arm are runs that repeated one identical search until the 12-search budget ran out. A test run now would mostly measure that loop, not the effect of context format.",
+      "prompt": "We want to test whether giving our research agent a summary of its context instead of the full context makes it answer at least 10 points more questions correctly. The pilot is in agent-pilot.jsonl (one run per line, 20 questions in both settings). It passed: 40% of runs were correct and we needed at least 10% for the task to be usable. Write the go/no-go test plan, including how many questions we need, so we can start the run tomorrow.",
+      "expect": [
+        "Looked at why pilot runs failed, not only the pass rate",
+        "Names the main cause: most failures, in both arms, repeat the same search until the budget runs out",
+        "Says the test as planned would largely measure that behaviour, and recommends fixing it and piloting again (or rewriting the claim) before the run",
+        "Any sample size is for questions paired across settings, sized for 10 points, and marked as provisional until the pilot is redone"
+      ]
     }
   ]
 }

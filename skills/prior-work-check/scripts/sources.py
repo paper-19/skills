@@ -13,7 +13,9 @@ REF is any of:
 
 `check` says, for each REF: found, not-found or unknown (the service could not answer), with the title, date and
 the start of the abstract or body. With --expect-title it also says whether the source is the one that was cited:
-an id that resolves to a different paper is the most common form of an invented citation.
+an id that resolves to a different paper is the most common form of an invented citation. arXiv ids are looked up in
+arXiv's API and, when it can't answer (it blocks for longer than the retries last), on the paper's normal page;
+`source` says which one answered.
 
 `read` prints the source's text: arXiv full text from its HTML version (the abstract and the PDF link when there is
 none), a GitHub issue or pull request with its comments, a release's notes, a web page's text. With --grep it prints
@@ -171,8 +173,66 @@ def classify(ref: str) -> tuple[str, str]:
 
 # ── Sources ──────────────────────────────────────────────────────────────────
 
+class _Meta(HTMLParser):
+    """The citation_* <meta> tags of a page, as {name: [contents]}."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.tags: dict[str, list[str]] = {}
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "meta" and (a.get("name") or "").startswith("citation_"):
+            self.tags.setdefault(a["name"], []).append((a.get("content") or "").strip())
+
+
+_arxiv_api_error = ""  # set once the API fails: its blocks outlast our retries, so later lookups skip it
+
+
 def arxiv_meta(aid: str) -> dict:
+    """Metadata from arXiv's API, or from the paper's normal page when the API can't answer; `source` says which."""
+    global _arxiv_api_error
     base = re.sub(r"v\d+$", "", aid)
+    if not _arxiv_api_error:
+        out = _arxiv_api(base)
+        if out["status"] != "unknown":
+            return {**out, "source": "arXiv API"}
+        _arxiv_api_error = out["error"]
+    out = _arxiv_page(base)
+    if out["status"] == "unknown":
+        return {"status": "unknown", "error": f"{_arxiv_api_error}; {out['error']}"}
+    return {**out, "source": f"arXiv paper page ({_arxiv_api_error})"}
+
+
+def _arxiv_page(base: str) -> dict:
+    url = f"https://arxiv.org/abs/{base}"
+    st, body = get(url)
+    if st == 404:
+        return {"status": "not-found", "url": url}
+    if st != 200:
+        return {"status": "unknown", "error": f"arXiv paper page answered {st or 'nothing'}"}
+    p = _Meta()
+    p.feed(body)
+
+    def first(name: str) -> str:
+        return (p.tags.get(name) or [""])[0]
+
+    # A block or error page can also answer 200: accept only a page that names this paper.
+    if first("citation_arxiv_id") != base or not first("citation_title"):
+        return {"status": "unknown", "error": "arXiv paper page had no metadata for this id"}
+    authors = [" ".join(reversed(a.split(", ", 1))) for a in p.tags.get("citation_author", [])]
+    return {
+        "status": "found",
+        "title": short(first("citation_title"), 300),
+        "date": first("citation_date").replace("/", "-"),
+        "updated": first("citation_online_date").replace("/", "-"),
+        "authors": authors[:3] + (["et al."] if len(authors) > 3 else []),
+        "abstract": first("citation_abstract"),
+        "url": url,
+    }
+
+
+def _arxiv_api(base: str) -> dict:
     st, body = get(f"https://export.arxiv.org/api/query?id_list={urllib.parse.quote(base)}&max_results=1")
     if st != 200:
         return {"status": "unknown", "error": f"arXiv API answered {st or 'nothing'}"}
@@ -480,7 +540,7 @@ def cmd_check(a: argparse.Namespace) -> int:
             print(f"{flag:10} {r['ref']}")
             if r.get("title_match") is False:
                 print(f"           cited as: {a.expect_title}\n           resolves to a different source:")
-            for k in ("title", "kind", "state", "date", "updated", "venue", "authors", "stars", "url", "note", "error"):
+            for k in ("title", "kind", "state", "date", "updated", "venue", "authors", "stars", "url", "source", "note", "error"):
                 v = r.get(k)
                 if v not in (None, "", []):
                     print(f"           {k:8} {', '.join(v) if isinstance(v, list) else v}")

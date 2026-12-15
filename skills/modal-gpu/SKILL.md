@@ -81,6 +81,8 @@ are Modal's alone.
     10, queues the excess with no fair sharing, and idle warm containers keep their slots. Measure it once
     (`assets/concurrency_probe.py`), record it as `gpu_limit`, cap fan-out with `max_containers=`
     (`operations.md` §1).
+    Within one server, long requests share the GPU's cache: at most cache tokens ÷ longest request at once, and a
+    falling cache hit rate means too many (`operations.md` §4).
 13. **Hung or slow? Look before stopping** (`running --probe`, logs, `py-spy`; `operations.md` §3).
 14. **Long runs resume, not restart.** Preemption, crashes and retries rerun the same input in a new container:
     pass the run id in, checkpoint atomically to a Volume and `commit()`, load the latest checkpoint first,
@@ -199,6 +201,7 @@ others see writes after `commit()` + `reload()`.
 - [ ] One container per sweep; cases grouped under each setup
 - [ ] `expect_gpu` first; `timeout` about 2× expected; watchdog limits from past phase times; no `retries`
 - [ ] No idle GPU billing; fan-out capped; the workspace GPU limit known
+- [ ] Long requests to one server: number at once within cache tokens ÷ longest request; cache hit rate watched
 - [ ] Tokens from a Secret; spend limit set; rates current; `check` clean
 - [ ] Within the workspace budget, approval asked above its threshold; run from committed code
 - [ ] Cost estimated before; `spend --phases` read after; hosts compared before comparing timings
@@ -209,5 +212,5 @@ others see writes after `commit()` + `reload()`.
 | File | Read when |
 | --- | --- |
 | `references/cost.md` | money: GPU time on downloads and startup (what's cacheable, measured), one container per sweep, debug vs pinned GPUs, choosing a GPU by cost per unit, the ledger, `spend` and provenance, failing fast, budgets, spend and plan limits, idle billing, smaller levers, iterating against a warm server |
-| `references/operations.md` | jobs that are running: the workspace GPU limit and queueing, the watchdog and ledger records, hung or slow |
+| `references/operations.md` | jobs that are running: the workspace GPU limit and queueing, the watchdog and ledger records, hung or slow, how many long requests one server can hold |
 | `references/training.md` | training, fine-tuning and other long runs: resuming after preemption or crashes, checkpoints, `--detach` and `spawn`, multi-GPU and multi-node, data, watching a long run |
