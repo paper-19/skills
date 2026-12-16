@@ -12,7 +12,7 @@ Given two targets, compare them in one process, interleaved.
     bench.py --compare-runs A.json B.json
 
 SETUP is a function in MODULE.py that takes no arguments, allocates its inputs once, and returns a
-zero-argument callable that launches the work to time. Example:
+zero-argument callable that launches the work to time. MODULE.py can import modules from its own folder. Example:
 
     def setup():
         import torch
@@ -59,6 +59,7 @@ import csv
 import importlib.util
 import json
 import math
+import os
 import shlex
 import sys
 import threading
@@ -76,6 +77,9 @@ def load(spec: str, tag: str):
     s = importlib.util.spec_from_file_location(f"bench_target_{tag}", path)
     if s is None or s.loader is None:
         sys.exit(f"can't load {path}")
+    folder = os.path.dirname(os.path.abspath(path))
+    if folder not in sys.path:
+        sys.path.insert(0, folder)   # the target can import modules that sit next to it
     mod = importlib.util.module_from_spec(s)
     s.loader.exec_module(mod)
     fn = getattr(mod, name, None)
@@ -135,7 +139,6 @@ class Sampler(threading.Thread):
         if not self.ok:
             return -1
         try:
-            import os
             procs = self.nv.nvmlDeviceGetComputeRunningProcesses(self.h)
             others = sum(1 for p in procs if p.pid != os.getpid())
             # In a container NVML reports host PIDs, so this process appears under a different PID: if our own

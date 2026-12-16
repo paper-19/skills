@@ -1,4 +1,4 @@
-$ nsys profile -t cuda,nvtx -o graph -- python decode_bench.py --steps 50 --cuda-graphs
+$ nsys profile -t cuda,nvtx --cuda-graph-trace=node -o graph -- python decode_bench.py --steps 50 --cuda-graphs
 $ nsys stats -r cuda_gpu_kern_sum graph.nsys-rep   (50 decode steps)
  Time (%)  Total Time (ns)  Instances  Avg (ns)   Name
  --------  ---------------  ---------  --------   ----------------------------------------

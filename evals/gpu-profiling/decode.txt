@@ -1,0 +1,8 @@
+llama-3.1-8b-instruct, bf16, batch 1, H100 SXM 80 GB (HBM3, 3.35 TB/s), no profiler attached
+weights on GPU           16.06 GB
+prompt / output tokens   512 / 1024, median of 20 requests after warmup
+decode speed             171 tokens/s
+SM clock                 1980 MHz throughout
+nvidia-smi utilisation   100 %
+model FLOPs per token    16.1 GFLOP  ->  2.75 TFLOP/s achieved
+H100 dense bf16 peak     989 TFLOP/s ->  0.28 % of peak

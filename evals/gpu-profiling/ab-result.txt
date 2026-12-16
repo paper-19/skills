@@ -1,0 +1,12 @@
+$ python bench.py norm_base.py:setup norm_fused.py:setup --cold --out norm-ab.csv
+# both setups: x = torch.randn(8, 8192, 4096, dtype=torch.bfloat16, device="cuda"), the shape the model uses
+NVIDIA H100 80GB HBM3 4c1e9a07-52d3-8b6f-a0e2-9d47c3b18f65  driver 580.95.05  torch 2.9.1+cu128  CUDA 12.8  eager, cold L2
+warmup 2.004 s (1391 rounds of A and B); 20 block pairs in ABBA order
+A norm_base.py:setup  (1620 iterations, 81 per block)
+  median 0.7714 ms  p10 0.7662  p90 0.7791  min 0.7631  max 0.8127   host 0.031 ms/call
+  SM clock 1965-1980 MHz (median 1980), power 486-522 W, temperature 44-47 C
+B norm_fused.py:setup  (1860 iterations, 93 per block)
+  median 0.6719 ms  p10 0.6674  p90 0.6788  min 0.6642  max 0.7093   host 0.012 ms/call
+  SM clock 1965-1980 MHz (median 1980), power 493-528 W, temperature 44-47 C
+B/A time 0.871, 95% interval 0.8694-0.8727 (20 block pairs, range 0.8641-0.8783): B faster; outputs: match
+per-iteration times: norm-ab.csv

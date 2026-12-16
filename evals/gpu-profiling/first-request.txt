@@ -1,0 +1,10 @@
+worker: RTX 5090, driver 580.95.05, fresh container for every deploy, our own PyTorch build and CUDA extension
+>>> torch.cuda.get_arch_list()
+['sm_80', 'sm_90', 'compute_90']
+>>> torch.cuda.get_device_capability()
+(12, 0)
+
+request 1 after deploy      47.9 s   (weights were already on the GPU)
+requests 2-200              0.31 s median, 0.33 s p90
+same container restarted, first request      1.2 s
+new container, request 1                     48.3 s

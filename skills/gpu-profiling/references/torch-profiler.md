@@ -13,7 +13,7 @@ with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], schedule=
     for _ in range(20):
         step()
         prof.step()
-print(prof.key_averages(group_by_input_shape=True).table(sort_by="cuda_time_total", row_limit=20))
+print(prof.key_averages(group_by_input_shape=True).table(sort_by="device_time_total", row_limit=20))
 ```
 
 - `skip_first` and `warmup` keep JIT, autotuning and tracing start-up out of the recorded steps; the profiler
@@ -24,10 +24,13 @@ print(prof.key_averages(group_by_input_shape=True).table(sort_by="cuda_time_tota
 
 ## Read it
 
+PyTorch before 2.4 calls these columns `cuda_time_total`; newer versions still sort by that name, but the event
+attribute is deprecated.
+
 | Look at | Tells you |
 |---|---|
-| `cuda_time_total` per op | Where GPU time goes, by operator |
-| `cpu_time_total` much larger than `cuda_time_total` | Host-bound: dispatch, Python, small ops |
+| `device_time_total` per op | Where GPU time goes, by operator |
+| `cpu_time_total` much larger than `device_time_total` | Host-bound: dispatch, Python, small ops |
 | Many calls of small ops (`aten::add`, `aten::mul`, copies) | Fusion candidates (`torch.compile`) |
 | `aten::to`, `aten::copy_`, `cudaMemcpy*`, `aten::item` | Transfers and synchronisations on the critical path |
 | Gaps in the trace's GPU stream | Overhead or host stalls |

@@ -57,8 +57,9 @@ speed of light per kernel, or on datacenter GPUs DCGM profiling fields (`SM_ACTI
 
 - Time requests end to end (time to first token, time per output token, throughput at a stated concurrency),
   then profile a few requests only: serving traces grow fast and flushing them is slow.
-- vLLM: set `VLLM_TORCH_PROFILER_DIR` when starting the server and start and stop profiling around a few
-  requests (benchmark clients have a `--profile` flag), or run the server under `nsys` with a capture range.
+- vLLM: start the server with `--profiler-config '{"profiler": "torch", "torch_profiler_dir": "..."}'` (0.13 and
+  later; the older `VLLM_TORCH_PROFILER_DIR` variable was removed in 0.16), then profile a few requests
+  (`vllm bench serve --profile`), or run the server under `nsys` with a capture range.
 - llama.cpp: `llama-bench` for prompt and generation throughput at fixed settings; profile the server under
   `nsys` like any CUDA program.
 

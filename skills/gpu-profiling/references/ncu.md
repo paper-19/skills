@@ -61,7 +61,7 @@ can't be profiled.
 
 ncu needs GPU performance counters (`ERR_NVGPUCTRPERM` without them). On Linux they're limited to admin users
 unless the host's driver allows everyone (`grep RmProfilingAdminOnly /proc/driver/nvidia/params`: 1 = admin
-only; `gpu_env.py` reports it). Opening them is a change on the host (driver option
-`NVreg_RestrictProfilingToAdminUsers=0`); root inside a container isn't enough, and hosted containers usually
-can't get it. A monitoring service (DCGM) can also hold the counters. Without counters, nsys CUDA tracing and
+only; `gpu_env.py` reports it). Opening them takes a change on the host (driver option
+`NVreg_RestrictProfilingToAdminUsers=0`) or a container started with `--cap-add=SYS_ADMIN`; root inside a container
+isn't enough, and hosted containers usually can't get either. A monitoring service (DCGM) can also hold the counters. Without counters, nsys CUDA tracing and
 torch.profiler still work: report that kernel metrics weren't available rather than estimating them.

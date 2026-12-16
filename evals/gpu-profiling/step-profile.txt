@@ -1,0 +1,16 @@
+Wall clock, no profiler (300 steps after warmup):  14.2 ms per step
+
+$ nsys stats -r cuda_gpu_kern_sum,cuda_api_sum step.nsys-rep      (50 steps captured after warmup, one stream)
+CUDA GPU Kernel Summary
+ Time (%)  Total Time (ns)  Instances  Avg (ns)   Name
+ --------  ---------------  ---------  --------   ----------------------------------------
+     22.4       43,008,000      3,200    13,440   softmax_kernel_impl<...>
+     17.9       34,368,000     12,800     2,685   vectorized_elementwise_kernel<...> (add)
+     15.1       28,992,000     12,800     2,265   vectorized_elementwise_kernel<...> (mul)
+     11.6       22,272,000      9,600     2,320   elementwise_kernel<...> (copy)
+     ...  (total 192,000,000 ns in 65,500 kernel launches)
+CUDA API Summary
+ Total Time (ns)  Num Calls  Avg (ns)   Name
+ ---------------  ---------  --------   ----------------------------------------
+     452,000,000     65,500     6,901   cudaLaunchKernel
+       1,900,000         50    38,000   cudaStreamSynchronize

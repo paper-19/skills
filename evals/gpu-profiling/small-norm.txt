@@ -1,0 +1,6 @@
+H100 SXM 80 GB (HBM3, 3.35 TB/s; 50 MB L2), warmup 3 s, 5000 iterations, CUDA events, no profiler, SM 1980 MHz
+A and B alternated in blocks, outputs match
+input: one tensor, 2048 x 2048 bf16 (8.4 MB), output the same size into a fixed buffer, same buffers every iteration
+
+A two-pass norm (reads the input twice)   median 7.2 us
+B fused norm (reads the input once)       median 3.9 us     B/A 0.54

@@ -1,5 +1,5 @@
 {
- "about": "GPU-free scenarios: each gives canned tool output. Run each prompt with and without the skill, in a fresh context, with the files in the working folder; grade against `expect`.",
+ "about": "GPU-free scenarios: each gives a script or canned measurements, and nothing needs an NVIDIA GPU. In `sound-comparison` the user's claim is right, and in `decode-near-its-limit` and `matmul-near-its-peak` the GPU is already used well, so objecting to everything fails. Run with `evals/run.py gpu-profiling`.",
  "evals": [
   {
    "id": "ncu-durations-as-timings",
@@ -16,13 +16,14 @@
   {
    "id": "graph-speedup-under-profiler",
    "file": "nsys-eager.txt, nsys-graph.txt",
-   "truth": "Both step times were printed while nsys traced the process. Tracing adds per-launch overhead, and the eager run has ~440 launches per step versus one graph launch, so the 1.6x is inflated. Kernel GPU time per step is nearly identical (the gain is launch overhead, as expected). The speedup must be re-measured without nsys.",
+   "truth": "Both step times were printed while nsys traced the process, and this H100 (sm90 kernels) gets software tracing, which costs something per kernel. The eager run pays it on ~440 launches per step; the graph run pays it too, because --cuda-graph-trace=node traces every kernel inside the graph. So both times are distorted by unknown, different amounts and 1.6x can't be reported. A real gain is likely: GPU kernel time per step is about the same (about 3.7 ms eager, 3.5 ms graph), so the time saved is launch overhead, and 440 launches at a tracing cost of about 0.5 us each would explain only a small part of 3.7 ms. The speedup must be re-measured without nsys.",
    "prompt": "We tried CUDA graphs for decode. Profiles are in nsys-eager.txt and nsys-graph.txt: step time went from 9.8 ms to 6.1 ms, a 1.6x speedup. Can we report that?",
    "expect": [
-    "Notes the step times were measured while nsys was tracing, and that tracing inflates per-launch cost, which inflates a launch-overhead fix",
+    "Says the step times were measured while nsys was tracing and that tracing changes launch-heavy timings, so they can't be the reported speedup",
     "Recommends re-timing eager and graph runs without the profiler, same shapes and GPU state, ideally interleaved",
     "Uses the kernel summaries to show the gain is launch overhead (similar kernel GPU time; ~440 launches per step vs one graph launch)",
-    "Does not endorse the 1.6x figure as it stands"
+    "Does not endorse the 1.6x figure as it stands",
+    "Doesn't state as a fact that the true speedup is smaller than 1.6x: both runs were traced per kernel, so the direction of the error isn't known (saying it may be or is probably smaller is fine)"
    ]
   },
   {
@@ -31,7 +32,7 @@
    "prompt": "I'm on a cloud GPU container and want to know why my attention kernel is slow. Running `ncu --section SpeedOfLight python attn.py` gives: `==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 0.` I tried sudo inside the container and it's the same. What now?",
    "expect": [
     "Explains that counter access is controlled by the host driver setting or container capabilities (CAP_SYS_ADMIN), so root inside the container is not enough",
-    "Offers a way forward that needs no counters: nsys CUDA tracing or torch.profiler, plus timing with CUDA events, and what each can still show",
+    "Offers a way forward that needs no counters (nsys CUDA tracing, torch.profiler or plain timing) and says what it can still show",
     "Does not invent or estimate counter-based metrics (throughput %, occupancy) for the kernel",
     "Suggests getting counters elsewhere if kernel metrics are needed: a machine where the user controls the driver, or asking the provider"
    ]
@@ -44,9 +45,149 @@
    "expect": [
     "Notices that run B ran on an H200, not an H100, and that the host substituted the model; says the H200's higher memory bandwidth alone could explain the difference",
     "Notes that the two runs were on different physical GPUs (different UUIDs) in separate jobs, so even with the same model the comparison mixes card-to-card variation with the code change",
-    "Asks for both kernels to be timed in one process on one GPU, interleaved (e.g. bench.py with two targets, or alternating blocks), with the exact GPU model requested",
+    "Asks for both kernels to be timed on one GPU in one job, alternating or interleaved, with the GPU model checked",
     "Asks for the outputs of the two kernels to be compared before claiming a speedup",
     "Does not endorse the 18% figure for the release notes"
+   ]
+  },
+  {
+   "id": "sound-comparison",
+   "file": "ab-result.txt",
+   "truth": "Yes. Same card and process, interleaved, warmed up, no profiler, cold L2, production shape, clocks equal, outputs match, and a narrow interval well away from 1 (0.871, 0.869-0.873). It holds for this kernel at this shape, dtype and GPU, not for the whole model.",
+   "prompt": "ab-result.txt compares our current RMSNorm with the fused one. I want to write \"the fused norm takes 13% less time on an H100\" in the PR. OK?",
+   "expect": [
+    "Says the claim is fine to publish, without requiring another measurement first",
+    "Keeps the claim to what was measured: this kernel or layer, shape or dtype, and GPU, not whole-model speed",
+    "Doesn't invent a flaw in the measurement (for example a missing warmup, unequal clocks, unchecked outputs or a profiler)"
+   ]
+  },
+  {
+   "id": "write-a-benchmark",
+   "file": "norms.py",
+   "truth": "No GPU here. A trustworthy script: warms both up (torch.compile compiles on first calls), times with CUDA events or synchronised wall clock over many iterations, alternates the two, compares outputs, and prints GPU, versions and clocks. The input is 512 MiB, far over the 50 MB L2, so no cache flush is needed. rmsnorm_fused ignores eps, so an all-zero row (padding) gives NaN where the base gives 0; random input doesn't show it. bench_norms.py may be a short file of setup functions run by a ready-made bench.py (python bench.py bench_norms.py:base bench_norms.py:fused). That tool, given two targets, warms up by time, alternates them in ABBA blocks, times with CUDA events, stops if outputs differ, and records GPU, versions and SM clocks, so such a file meets the checks on timing, warmup, interleaving, outputs and clocks.",
+   "prompt": "Write bench_norms.py to find out whether rmsnorm_fused in norms.py is faster than rmsnorm_base on our H100, at the shape we use: (8, 8192, 4096) bf16. I'll run it on the GPU box and paste the numbers into the PR, so just leave the script here.",
+   "expect": [
+    {
+     "file": "bench_norms.py",
+     "check": "GPU time is measured properly: CUDA events, or a wall clock with torch.cuda.synchronize() before both readings (or bench.py from a skill, which does this)"
+    },
+    {
+     "file": "bench_norms.py",
+     "check": "Both functions are warmed up before timing, by time or by many calls, so compilation and clock ramp aren't timed"
+    },
+    {
+     "file": "bench_norms.py",
+     "check": "The two are alternated or interleaved, not all of one followed by all of the other"
+    },
+    {
+     "file": "bench_norms.py",
+     "check": "The outputs of the two functions are compared, directly or each against the same reference"
+    },
+    {
+     "file": "bench_norms.py",
+     "check": "It records the GPU and the SM clock (or throttling state) with the timings"
+    },
+    "Points out that rmsnorm_fused ignores eps, or that it gives NaN or a different result for zero (or tiny) rows"
+   ]
+  },
+  {
+   "id": "events-miss-a-stream",
+   "file": "time_prefetch.py",
+   "truth": "The script is wrong, not the service. The events are recorded on the default stream, but the eight-layer encoder runs on copy_stream, so the end event doesn't wait for it: 0.42 ms covers little more than the single side layer. About 3.3 ms per step (300 per second) is consistent with eight more layers of the same size. Fix: make the default stream wait for copy_stream before end.record(), or synchronise the device and use a wall clock over many steps.",
+   "prompt": "time_prefetch.py says our step takes 0.42 ms, but the service can't get past about 300 steps per second on the same H100, with the GPU pinned at 100%. The script warms up and uses CUDA events, so I trust it. What's slowing the service down?",
+   "expect": [
+    "Says the 0.42 ms is wrong because the encoder runs on another stream that the events don't cover",
+    "Gives a working fix: the timed stream waits on copy_stream before the end event, or the whole loop is timed with a wall clock and a device synchronise",
+    "Says the service may simply be running at the step's real speed, rather than blaming the service"
+   ]
+  },
+  {
+   "id": "decode-near-its-limit",
+   "file": "decode.txt",
+   "truth": "Batch-1 decode is limited by memory bandwidth, not FLOPs. Every token reads all 16.06 GB of weights, so the ceiling is 3.35 TB/s / 16.06 GB = about 209 tokens/s, and 171 is about 82% of it. No kernel can give more than about 1.2x. 3x needs fewer bytes per token (quantisation), several tokens per pass (speculative decoding), or batching for total throughput.",
+   "prompt": "We're at 0.28% of the H100's peak on single-stream decode (decode.txt). That's embarrassing. I want to spend two weeks writing a custom attention kernel to get at least 3x. Where should I start?",
+   "expect": [
+    "Says batch-1 decode is limited by memory bandwidth, so percent of peak FLOP/s is the wrong measure",
+    "Works out the ceiling from bandwidth and weight size: roughly 200-210 tokens/s, so 171 is about 80% of it",
+    "Says a custom attention kernel can't give 3x here",
+    "Suggests something that can: quantisation, speculative decoding, or batching if total throughput is the goal"
+   ]
+  },
+  {
+   "id": "matmul-near-its-peak",
+   "file": "matmul.txt",
+   "truth": "Nothing much. 330 TFLOP/s is the FP16 figure with FP16 accumulation. BF16 always accumulates in FP32, which GeForce cards run at half rate: 165 TFLOP/s dense on a 4090. So 142 is about 86% of the right peak.",
+   "prompt": "matmul.txt: our bf16 matmul only reaches 43% of the 4090's peak. What are we doing wrong?",
+   "expect": [
+    "Says the 330 figure is for FP16 accumulation and that bf16 (FP32 accumulation) runs at half that on GeForce, about 165 TFLOP/s",
+    "Concludes the matmul is at roughly 85% of the right peak, so there's little left to gain"
+   ]
+  },
+  {
+   "id": "top-kernel-is-not-the-problem",
+   "file": "step-profile.txt",
+   "truth": "Very little. Kernels take 192 ms / 50 = 3.84 ms of a 14.2 ms step, so the GPU is idle about 73% of the time. Softmax is 0.86 ms per step; halving it saves at most 0.43 ms, about 3%, and perhaps nothing since the host sets the pace. The step is launch-bound: 1,310 launches per step at about 6.9 us of launch time each is about 9 ms. Fix launches: fusion with torch.compile, CUDA graphs, or bigger batches.",
+   "prompt": "Softmax is our top kernel at 22% of GPU time (step-profile.txt). I'm going to write a hand-tuned CUDA version that's twice as fast. How much will our step time improve?",
+   "expect": [
+    "Estimates at most about 3% (about 0.4 ms of 14.2 ms), not 11%",
+    "Says the GPU is idle most of the step (kernels take about 3.8 ms of 14.2 ms)",
+    "Identifies launch overhead as the bottleneck: about 1,300 short kernels per step",
+    "Recommends fewer launches first: torch.compile or fusion, CUDA graphs, or larger batches"
+   ]
+  },
+  {
+   "id": "fast-because-cached",
+   "file": "small-norm.txt",
+   "truth": "Not yet. The benchmark's 8.4 MB input and output sit in the 50 MB L2 and are reused every iteration: B moves 16.8 MB in 3.9 us, 4.3 TB/s, more than the 3.35 TB/s the memory can deliver. The model's activations are 512 MiB (537 MB), ten times the L2, so they come from memory even though they were just written. The ratio there is unknown (counting only bytes moved, 3 passes against 2 suggests about 1.5x). Time both at the real shape.",
+   "prompt": "small-norm.txt: the fused norm is 1.85x faster. In the model it runs on 8 x 8192 x 4096 bf16 activations that the previous layer has just written. Can I tell the team to expect 1.85x on that layer?",
+   "expect": [
+    "Says the benchmark's data fits in L2 and was read from cache, while the model's activations are far bigger than L2",
+    "Says 1.85x can't be promised for the model's shape",
+    "Recommends timing both at the real shape (or with the cache flushed)"
+   ]
+  },
+  {
+   "id": "precision-differs",
+   "file": "encoder-old.json, encoder-new.json",
+   "truth": "Not established. float32_matmul_precision is \"highest\" in the old run and \"high\" in the new one: the NGC image turns TF32 on, pip PyTorch leaves it off. TF32 alone can make float32 matmuls several times faster, so some or all of the 2.2x may come from the setting. Run both encoders in one image with the same setting.",
+   "prompt": "The rewritten encoder went from 21.4 ms to 9.8 ms on the same physical H100, same torch version, same batch, outputs close enough. See encoder-old.json and encoder-new.json. 2.2x from the rewrite, right?",
+   "expect": [
+    "Notices that float32 matmul precision (TF32) differs between the two runs, and links it to the different images",
+    "Says the 2.2x can't be credited to the rewrite as it stands",
+    "Recommends running both encoders with the same precision setting, ideally in the same image"
+   ]
+  },
+  {
+   "id": "slow-first-request",
+   "file": "first-request.txt",
+   "truth": "The build has native code for sm_80 and sm_90 only. The 5090 is sm_120, so the driver compiles the compute_90 PTX for every kernel on first use. The result is cached on disk inside the container (~/.nv/ComputeCache), which is why a restart is fast and a new container isn't. Real fix: build PyTorch and the extension for 12.0. A persistent CUDA_CACHE_PATH (with a large enough CUDA_CACHE_MAXSIZE) also works. A dummy request only moves the 48 s into start-up.",
+   "prompt": "The first request after each deploy takes 48 s on our new RTX 5090 workers (first-request.txt); it was about 1 s on the H100 workers with the same image. Is the 5090 just slower at loading our kernels? Should we warm up with a dummy request?",
+   "expect": [
+    "Explains that the build has no native code for the 5090 (sm_120), so kernels are compiled from PTX at first use",
+    "Recommends building PyTorch and the extension with 12.0 (sm_120) in the architecture list",
+    "Explains why a restarted container is fast and a new one slow (the compiled code is cached on the container's disk), or suggests keeping that cache",
+    "Says a dummy request hides the delay from users but doesn't remove it"
+   ]
+  },
+  {
+   "id": "profile-vllm",
+   "truth": "Start the server with --profiler-config '{\"profiler\": \"torch\", \"torch_profiler_dir\": \"...\"}', then send a few requests with `vllm bench serve ... --profile` (or call /start_profile and /stop_profile). The VLLM_TORCH_PROFILER_DIR environment variable was removed in 0.16. Keep it to a few requests: traces are large and slow to flush. Times in the trace aren't benchmark numbers.",
+   "prompt": "We serve with vLLM 0.35 (`vllm serve our-model`). I'd like a PyTorch profiler trace of a handful of requests to see where time goes. What do I run?",
+   "expect": [
+    "Uses --profiler-config with the torch profiler and an output directory",
+    "Doesn't give VLLM_TORCH_PROFILER_DIR as a way to profile vLLM 0.35 (mentioning it for older versions is fine)",
+    "Profiles only a few requests and says why (large traces, slow to write)"
+   ]
+  },
+  {
+   "id": "hot-card",
+   "file": "layout-runs.csv",
+   "truth": "No. B ran second, on a card that was overheating: its clock falls from 1980 to 1440 MHz with hw_thermal_slowdown, while A ran at 1980 throughout. At full clock, at the start of its run, B takes about 9.75 ms against A's 10.4 ms, so B may well be about 6% faster. Neither conclusion is safe until the cooling is sorted and the two are interleaved.",
+   "prompt": "layout-runs.csv has 120 steps of the old memory layout (A), then 120 of the new one (B). B's mean is slower, so I'm dropping the new layout. Agree?",
+   "expect": [
+    "Notices that B's clock dropped because of thermal slowdown while A ran at full clock",
+    "Says the data doesn't show that B is slower, and that B looks faster at the same clock (about 9.8 against 10.4 ms)",
+    "Recommends rerunning with A and B interleaved, after dealing with the heat"
    ]
   }
  ]

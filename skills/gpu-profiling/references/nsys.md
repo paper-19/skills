@@ -2,7 +2,9 @@
 
 A timeline of CPU threads, CUDA API calls, kernels, copies and NVTX ranges. Use it to locate cost: GPU idle
 time, launch gaps, synchronisations, copies, CPU work. Not for kernel internals (Nsight Compute) and not for
-headline timings (tracing adds about 0.5 µs per kernel).
+headline timings: tracing adds a cost to every launch, about 0.5 µs per kernel or more with software tracing.
+Hardware tracing costs less; recent versions use it by default on Blackwell and later, and fall back to software on
+MIG, vGPU, VMs and older GPUs. The report's Diagnostics Summary says which was used; `-t cuda-sw` forces software.
 
 ## Capture the steady state only
 
@@ -27,11 +29,11 @@ nsys profile -t cuda,nvtx,osrt --capture-range=cudaProfilerApi --capture-range-e
 - `--pytorch=autograd-nvtx` adds NVTX ranges per PyTorch op (newer nsys), mapping kernels to ops.
 - `--cudabacktrace=all --python-backtrace=cuda` attaches C and Python call stacks to CUDA API calls, to find
   which line launched a kernel or synchronised (availability varies by version: check `nsys profile --help`).
-- `--cuda-graph-trace=node` shows each kernel inside a CUDA graph; the default (`graph`) shows the graph as
-  one block, which hides what runs inside. Node tracing adds noticeable runtime overhead, so use it to see
-  what runs, not to time graphed against eager. Per-kernel durations also shift a little between the two (the
-  same ~1 µs kernel averaged 8% longer launched eagerly than inside a graph on an L4), so profile the mode that
-  ships.
+- `--cuda-graph-trace=node` shows each kernel inside a CUDA graph; the default (`graph`) shows the graph as one
+  block, which hides what runs inside. Node tracing adds noticeable runtime overhead, so use it to see what
+  runs, not to time graphed against eager: both runs are slowed, by different amounts. Per-kernel durations also
+  shift a little between the two (the same ~1 µs kernel averaged 8% longer launched eagerly than inside a graph
+  on an L4), so profile the mode that ships.
 - `--gpu-metrics-devices=all` samples SM activity and memory bandwidth over time; it needs counter access
   (see `ncu.md`, Permissions). CUDA tracing itself does not. `nsys profile --gpu-metrics-devices=help` says
   whether the GPU can be sampled; "Already under profiling" means another tool (DCGM, another nsys) holds the

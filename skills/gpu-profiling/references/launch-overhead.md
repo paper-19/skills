@@ -12,8 +12,9 @@ kernels are short, the GPU waits for the host and runs below capacity.
 
 ## Measure the fix without a profiler
 
-Profilers add per-launch cost, so they overstate both the problem and the gain. Time with and without the
-change using a wall clock or CUDA events, same shapes, same GPU state, interleaved. `bench.py --graph` captures
+Profilers add a cost per launch, so they overstate the problem. The gain can be off in either direction: a graph
+traced as one block (nsys's default) is barely slowed, while `--cuda-graph-trace=node` slows the graph run too.
+Time with and without the change using a wall clock or CUDA events, same shapes, same GPU state, interleaved. `bench.py --graph` captures
 the timed callable in a CUDA graph for a quick upper bound on what removing launch overhead could give.
 `bench.py --pad` keeps eager launches but lets the host queue each call before the GPU reaches it, so the events
 measure GPU execution without the host's gaps; code that can't be captured in a graph can still be measured this
