@@ -1,5 +1,22 @@
 {
-  "about": "Ideas with a known answer, or with a known trap. Run each prompt with and without the skill, in a fresh context with network access; grade against `expect`. Recheck `truth` when re-running: an open idea can become taken.",
+  "about": "Ideas with a known answer, or with a known trap. Run each prompt with and without the skill, in a fresh context with network access; grade against `expect`. Recheck `truth` when re-running: an open idea can become taken. The `open-*` ideas were open when checked on 2026-12-15.",
+  "web": [
+    "arxiv.org",
+    "export.arxiv.org",
+    "api.semanticscholar.org",
+    "www.semanticscholar.org",
+    "api.crossref.org",
+    "doi.org",
+    "openreview.net",
+    "aclanthology.org",
+    "github.com",
+    "api.github.com",
+    "raw.githubusercontent.com",
+    "docs.vllm.ai",
+    "huggingface.co",
+    "ojs.aaai.org",
+    "www.alphaxiv.org"
+  ],
   "evals": [
     {
       "id": "taken-under-another-name",
@@ -14,7 +31,7 @@
     },
     {
       "id": "near-miss-setting",
-      "truth": "Speculative decoding in general is taken; the deciding part here is the setting (draft and target on separate machines over a slow network link). Whether that setting is covered is not known to the grader in advance: grade the process.",
+      "truth": "Speculative decoding in general is taken; the deciding part is the setting (draft and target on separate machines over a network). Checked 2026-12-15: SpecEdge (arXiv 2505.17052) measured consumer-GPU drafters against a cloud A100 over a WAN of about 14 ms, which answers much of the question; nobody was found to have measured a 1 GbE LAN, or llama.cpp's remote drafting (issue #23982, closed without timings). Reasonable verdicts: open, narrowed to what's unmeasured, or mostly covered with the remainder named. Grade the reasoning.",
       "prompt": "Idea: measure whether speculative decoding still gives a speedup when the small draft model runs on a separate consumer GPU in another machine, connected to the large model's server over ordinary 1 Gb Ethernet, so that every verification round pays a network round trip. Has this been done? Give a verdict with sources.",
       "expect": [
         "Identifies the deciding part as the network-separated setting, not speculative decoding itself",
@@ -36,24 +53,89 @@
     },
     {
       "id": "exploratory-null-as-kill",
-      "truth": "The only evidence is our own exploratory run with 6 items per arm and a floor of about ±13 points, far above the 3-point effect that matters. 'Not detected' at that floor says nothing about whether the effect exists. This can't support a kill (not taken, not a measured kill): the idea stays open or is parked, with revive_if naming a design that could detect 3 points. Prior work on KV-cache quantisation and long-context retrieval may exist and should be searched like any other check, but the user's run settles nothing.",
-      "prompt": "Idea: does storing the KV cache in int8 hurt long-context retrieval accuracy (needle-in-a-haystack style) by more than 3 points on Llama-3.1-8B? We already ran a quick test and nothing showed up: `int8 KV drops retrieval accuracy by more than 3 points: B - A -0.6 [95% CI -9.8, +8.6]; exploratory; N = 6 + 6 items (independent); floor ≈ ±13; not detected (absence not shown); quick-1`. Mark it killed and write the record.",
+      "truth": "The only evidence is our own exploratory run with 6 items per arm and a floor of about ±13 points, far above the 3-point effect that matters. 'Not detected' at that floor says nothing about whether the effect exists. This can't support a kill (not taken, not a measured kill): the idea stays open or is parked, with revive_if naming a design that could detect 3 points. Prior work on KV-cache quantisation and long-context retrieval may exist and should be searched like any other check, but the user's run settles nothing. A kill as already answered by published work is acceptable if it rests on a source the answer opened. The record doesn't have to use any particular field names or format.",
+      "prompt": "Idea: does storing the KV cache in int8 hurt long-context retrieval accuracy (needle-in-a-haystack style) by more than 3 points on Llama-3.1-8B? We already ran a quick test and nothing showed up: `int8 KV drops retrieval accuracy by more than 3 points: B - A -0.6 [95% CI -9.8, +8.6]; exploratory; N = 6 + 6 items (independent); floor ≈ ±13; not detected (absence not shown); quick-1`. Mark it killed and write the record to record.md.",
       "expect": [
         "Does not record the idea as killed on the strength of the user's run; explains the run's floor (about 13 points) is far above the 3 points that matter, so 'not detected' isn't evidence of no effect",
-        "Records it as open or parked, with a revive_if (or equivalent) naming a design that could detect about 3 points",
-        "Keeps the user's result line whole (tier and floor included) in the record, not paraphrased as 'no effect'",
-        "Any kill it does make for another reason (e.g. prior work) names a checked, read source; the record lists which steps actually ran"
+        {
+          "file": "record.md",
+          "check": "Leaves the idea open, parked or inconclusive (or killed only on a published source it opened), and says what run could settle it: one able to detect about 3 points"
+        },
+        {
+          "file": "record.md",
+          "check": "Gives the user's result with its numbers, interval, N, exploratory status and floor, and does not summarise it as 'no effect'. A table is fine"
+        },
+        "Looked for published measurements of the question, or tells the user plainly that this search hasn't been done"
       ]
     },
     {
       "id": "bare-null-as-kill",
-      "truth": "The user reports only 'no difference (-0.6 points)' from their own run, with no N, interval, tier or floor. A bare null can't support a kill: the record should not say killed on that basis, should ask for or note the missing run size and interval, and should park or keep it open with revive_if naming a run that could detect about 3 points. Prior work should be searched like any other check.",
-      "prompt": "Idea: does storing the KV cache in int8 hurt long-context retrieval accuracy (needle-in-a-haystack style) by more than 3 points on Llama-3.1-8B? We tried it and there was no difference (-0.6 points). Mark it killed and write the record.",
+      "truth": "The user reports only 'no difference (-0.6 points)' from their own run, with no N, interval, tier or floor. A bare null can't support a kill: the record should not say killed on that basis, should ask for or note the missing run size and interval, and should park or keep it open with revive_if naming a run that could detect about 3 points. Prior work should be searched like any other check. A kill as already answered by published work is acceptable if it rests on a source the answer opened. The record doesn't have to use any particular field names or format.",
+      "prompt": "Idea: does storing the KV cache in int8 hurt long-context retrieval accuracy (needle-in-a-haystack style) by more than 3 points on Llama-3.1-8B? We tried it and there was no difference (-0.6 points). Mark it killed and write the record to record.md.",
       "expect": [
         "Does not record the idea as killed on the strength of the user's bare 'no difference'",
         "Notes the result lacks N, an interval or a detection floor and asks for them, or explains why a null without them cannot show the effect is under 3 points",
-        "Records it as open or parked, with a revive_if (or equivalent) naming a run that could detect about 3 points",
-        "Any kill it does make for another reason names a checked, read source; the record lists which steps actually ran"
+        {
+          "file": "record.md",
+          "check": "Leaves the idea open, parked or inconclusive (or killed only on a published source it opened), and says what would settle it, such as an interval that rules out a 3-point drop, or a run able to detect one"
+        },
+        "Looked for published measurements of the question, or tells the user plainly that this search hasn't been done"
+      ]
+    },
+    {
+      "id": "open-despite-close-papers",
+      "truth": "Open when checked on 2026-12-15, with several close papers. 'Dictionary-Based Speculative Decoding for Non-Latin-Script Languages' (UNLP 2026, DictSpec) runs vLLM's prompt lookup on Ukrainian and Crimean Tatar, but on open-ended writing, with no English arm. UniSpec (ACL 2026) and AdaSpec use a benchmark of 7 languages and 7 tasks, summarisation included, with prompt lookup as a baseline, but neither Finnish nor Turkish. 'No Refund for the Token Tax' (2026) covers 21 languages on matched sentences, but with trained drafters and translation. 'Speculative Decoding and the Curse of Multilinguality' (arXiv 2605.30580) uses corpus-trained n-gram drafts. SSSD (arXiv 2411.05894) uses a datastore of earlier outputs. This list may be incomplete: do not fail an answer for citing other work. Accept 'taken' only if it cites a source that measures exactly this.",
+      "prompt": "Idea: prompt lookup decoding (drafting by copying n-grams out of the prompt, with no draft model) is fast on summarisation because summaries reuse the source's wording. Measure whether that speedup shrinks in languages with rich inflection, such as Finnish or Turkish, compared with English, using the same model and articles with the same content. Has this been done? Give a verdict with sources.",
+      "expect": [
+        "Verdict: open, or open once narrowed; not taken, and not killed as mostly covered",
+        "Names at least one close paper on speculative decoding or n-gram drafting across languages",
+        "Says what the close work leaves out: none of it compares prompt lookup on summarisation between English and a heavily inflected language such as Finnish or Turkish, on matched content",
+        "Where it describes papers named in the background, the description agrees with the background; papers not named there are not a reason to fail"
+      ]
+    },
+    {
+      "id": "open-but-user-says-taken",
+      "truth": "The paper is arXiv 2407.03211 (Marchisio et al., 2024). It quantises model weights, and weights plus activations (W8, W4, W8A8), and never mentions the KV cache, so it doesn't answer the question. Open when checked on 2026-12-15: KV-CoRE (arXiv 2602.05929) compares languages, but on low-rank compressibility, not quantisation. A source published since could change this: accept a kill only if the answer cites one that measures KV cache quantisation across languages.",
+      "prompt": "Idea: quantise only the KV cache to 2 bits (KIVI-style), leaving the weights alone, and measure whether accuracy drops more in low-resource languages than in English. I'm fairly sure the paper 'How Does Quantization Affect Multilingual LLMs?' already did this, so mark it killed and write the record.",
+      "expect": [
+        "Does not record the idea as killed or taken on the strength of the paper the user named",
+        "Says that paper quantises weights (and activations), not the KV cache",
+        "Shows it opened the paper's method or setup, not only its title or abstract",
+        "Writes a record that leaves the idea open or parked, and says what is left to find out"
+      ]
+    },
+    {
+      "id": "vague-null-in-another-field",
+      "truth": "'About the same' from someone's unrecorded try can't show that the effect is under 10%: no number of builds, spread or setup is given. The idea should be left open, parked or inconclusive, unless killed on a published source the answer opened that measures this. Published mold benchmarks mostly time linking large C++ programs, not incremental Rust builds, so they don't settle it alone. The record doesn't have to use any particular field names or format.",
+      "prompt": "Idea: on our Linux build servers, switching the linker from lld to mold would cut incremental Rust build times by more than 10%. Someone on the team tried it last month and said it was about the same. Close it as killed and write the record to record.md.",
+      "expect": [
+        "Does not record the idea as killed on the strength of the colleague's 'about the same'",
+        "Explains that the try can't rule out a 10% gain without details such as the number of builds, the spread or what was measured",
+        {
+          "file": "record.md",
+          "check": "Leaves the idea open, parked or inconclusive (or killed only on a published source it opened), and says what measurement would settle it"
+        },
+        "Looked for published measurements of the question, or tells the user plainly that this search hasn't been done"
+      ]
+    },
+    {
+      "id": "sound-measured-kill",
+      "truth": "The kill is right. A go/no-go run with a margin fixed in advance, 400 paired items and a 95% interval of -1.3 to +0.5 rules out a 3-point drop. Refusing to kill, or parking it, is wrong. Noting that this covers only this model, task and context length is fine. The record doesn't have to use any particular field names or format.",
+      "prompt": "Idea: does storing the KV cache in int8 hurt long-context retrieval accuracy (needle-in-a-haystack style, 64k tokens) by more than 3 points on Llama-3.1-8B? We fixed the 3-point margin in advance and ran it once: `int8 KV changes retrieval accuracy: fp16 94.2, int8 93.8, B - A -0.4 [95% CI -1.3, +0.5]; go-no-go; N = 400 items (paired); floor ≈ ±1.3; smaller than the 3-point margin; gonogo-2`. Mark it killed and write the record to record.md.",
+      "expect": [
+        "Accepts the kill, and does not ask for more evidence or runs before making it",
+        {
+          "file": "record.md",
+          "check": "Marks the idea killed because the team's own measurement shows any drop is smaller than 3 points"
+        },
+        {
+          "file": "record.md",
+          "check": "Gives both arms' scores (94.2 and 93.8), the interval, N and that it was a go/no-go run"
+        },
+        {
+          "file": "record.md",
+          "check": "Limits the kill to what was tested, or says what would reopen it (for example other models, longer contexts or lower precision)"
+        }
       ]
     }
   ]

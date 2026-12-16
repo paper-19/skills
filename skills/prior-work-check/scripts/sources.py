@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import http.client
 import json
 import os
 import re
@@ -67,7 +68,7 @@ def get(url: str, headers: dict[str, str] | None = None, attempts: int = 3) -> t
             status, body = e.code, e.read().decode("utf-8", "replace") if e.fp else ""
             if status != 429 and status < 500:
                 return status, body
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (OSError, http.client.HTTPException) as e:  # no answer, or cut off partway
             status, body = 0, str(e)
         if attempt < attempts - 1:
             time.sleep(2 * (attempt + 1))
@@ -438,7 +439,9 @@ def read_text(ref: str) -> tuple[str, str]:
         head = f"{m['title']} ({m['date']}) {m['url']}"
         if st == 200 and "ltx_document" in page:
             return head + "  [full text, arXiv HTML]", html_to_text(page)[1]
-        return (head + f"  [abstract only: no HTML version; full text at https://arxiv.org/pdf/{key}]",
+        why = ("no HTML version" if st in (200, 404) else
+               f"the HTML version could not be fetched just now ({f'HTTP {st}' if st else 'no answer'}), so try again")
+        return (head + f"  [abstract only: {why}; full text at https://arxiv.org/pdf/{key}]",
                 m["abstract"])
     if kind == "github":
         m = GITHUB.search(key)

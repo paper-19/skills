@@ -21,9 +21,9 @@ Skill descriptions should be max 1k characters, skills should be relatively agno
 `evals/run.py <skill>` does that with `claude plugin eval`: each run gets a clean folder holding only the scenario's
 data, and a judge model scores each `expect` item. It calls models, which counts against your Claude plan's limits, or is
 billed if you use an API key; start with `--dry-run`, then
-one scenario (`--case ID --runs 1`). Results go to `evals/results/` (not committed). Shell commands in a run have no
-network access, so scenarios that need the web (`idea-generation`, `prior-work-check`) need web tools granted, or
-won't be a fair test.
+one scenario (`--case ID --runs 1`). Results go to `evals/results/` (not committed). Runs are offline
+unless `evals.json` lists domains under `web`, as `prior-work-check` does. `idea-generation` needs such a list too
+before it's a fair test. After a web run, check the list of what each run opened for a warning that it found this repo.
 
 ## Use
 

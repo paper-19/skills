@@ -31,7 +31,8 @@ the wrong id), and treating "someone worked nearby" as "someone did this". The s
    that decides the question (`sources.py read REF --grep '<terms>'`, or the full text). An abstract or a
    snippet is a lead, not evidence. Record what was read.
 5. **A kill names its source and passes a rebuttal** (see "What each verdict needs"). Before writing `killed`, a
-   separate check, with fresh context, argues that the source does not answer this question.
+   separate check, with fresh context, argues that the source does not answer this question. Being asked to mark
+   an idea killed doesn't lower the bar: record the verdict the evidence supports, and say what is missing.
 6. **Write the record, whatever the outcome**, in the format below or the workspace's own. A kill is a claim
    with evidence, not a final verdict. **When it quotes a comparison, it gives every arm's number**: "0 of 576
    failed with the new setting" reads as a fix until the old setting's 1 of 576 is beside it. If the source doesn't
@@ -65,6 +66,10 @@ Cases that look like kills and aren't:
 - **A null from a small run.** "We tried it and saw nothing" from an exploratory or underpowered run says the
   design couldn't see the effect, not that it isn't there. Park the idea with `revive_if` naming the floor ("a
   run that can detect 5%; this one's floor was 20%").
+- **Our own "no difference", without its details.** If the run's size, tier or interval isn't given, nothing
+  shows it could have seen the effect. Park the idea and ask for them; `killed` with `evidence: unverified` is
+  not a middle way, and nor is `judgement`: the request to close it rested on that result. Once the user knows what
+  the result doesn't show and still wants it dropped, it is a `judgement` kill, with their reason.
 - **A known technique in a new place.** It's worth doing if the new place could change the answer: a different
   failure, a different number, an interaction nobody has seen. Name the change it could show; if you can't, say
   so in the record rather than killing it.
@@ -77,6 +82,9 @@ with the idea (a closer read while writing it up, a first test, a reviewer), whi
 nothing. If a pass rests on a thin search, say so in the record instead of adding a second check.
 
 ## Workflow
+
+A result of your own, or a request only to write the record, doesn't replace the search: someone may have measured
+the same thing properly. Run the steps below, or tell the user the search is still to do.
 
 1. **Question.** Write it down (rule 1). Split it into 2–5 claims that carry the idea: the mechanism, the
    setting, the measurement, the expected finding.
@@ -139,7 +147,8 @@ revive_if:            # what would reopen it (killed or parked)
   the record quotes the result line whole, with tier and floor); `out-of-scope` (excluded by a scope filter, which can change); `judgement` (judged not worth it;
   the weakest kill, and the first to revisit).
 - **`evidence`**: `verified` only if every source the kill rests on passed `check` **and** its deciding part was
-  read (rule 4). `unverified` if any was judged from a snippet, an abstract or memory. `unknown` if not recorded.
+  read (rule 4); for `measured`, only if the result's tier, size and interval are in the record, and without them it
+  isn't a kill. `unverified` if any was judged from a snippet, an abstract or memory. `unknown` if not recorded.
 - **`steps`**: the steps that ran, not the ones that should have: `searched`, `checked` (sources.py), `read` (the
   deciding parts), `rebutted` (for a kill). A step skipped because the answer looked obvious is left out, so a
   thin check shows as thin.

@@ -15,6 +15,10 @@ the home directory (neither is readable from inside a run), holding one case per
 Every arm gets the same Python, with the packages the skill's scripts declare. Shell commands run sandboxed without
 network access, so `uv run script.py` is answered by a small stand-in that uses that Python.
 
+A top-level "web" list of domains in evals.json gives every run web search, and lets WebFetch and shell commands reach
+those domains. Such runs could find the answers in this repo's public copy, which can't be blocked on its own, so a
+summary of the traces follows the scores: what each run searched for and opened, with a warning if this repo shows up.
+
 This calls models, on your Claude plan's limits or your API bill. --dry-run builds the cases and prints the command without running it.
 """
 
@@ -116,6 +120,52 @@ def write_case(dest: Path, src: Path, case: dict, skill: str, a: argparse.Namesp
         {"type": "tool_used", "tool": "Skill", "input_match": rf'"skill"\s*:\s*"(?:[\w-]+:)?{re.escape(skill)}"'}, ""))
 
 
+def repo_slug() -> str | None:
+    """owner/name of this repo on GitHub, from its origin remote."""
+    url = subprocess.run(["git", "-C", REPO, "remote", "get-url", "origin"], capture_output=True, text=True).stdout
+    m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?\s*$", url)
+    return m.group(1) if m else None
+
+
+def tool_calls(trace: str) -> list[tuple[str, dict]]:
+    calls = []
+    for line in trace.splitlines():
+        try:
+            content = (json.loads(line).get("message") or {}).get("content")
+        except (ValueError, AttributeError):
+            continue
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                calls.append((block["name"], block.get("input") or {}))
+    return calls
+
+
+def web_report(result: Path) -> None:
+    """What each run really searched for and opened, whatever its answer claims."""
+    slug = repo_slug()
+    print("\nWeb use, from the traces (sources.py calls are shown as typed):")
+    for case in json.loads(result.read_text())["cases"]:
+        for arm, runs in case["arms"].items():
+            for i, run in enumerate(runs, 1):
+                path = Path(run.get("tracePath") or "")
+                if not path.is_file():
+                    print(f"  {case['name']} {arm} {i}: no trace")
+                    continue
+                trace = path.read_text()
+                calls = tool_calls(trace)
+                searches = sum(name == "WebSearch" for name, _ in calls)
+                opened = [args.get("url", "") for name, args in calls if name == "WebFetch"]
+                for name, args in calls:
+                    if name == "Bash" and "sources.py" in args.get("command", ""):  # often called through a variable
+                        opened += re.findall(r"""(?<=[\s"'])(?:check|read)\s+(?!-)(?:"[^"]*"|'[^']*'|[^\n|;&"'])+""",
+                                             args["command"])
+                print(f"  {case['name']} {arm} {i}: {searches} searches, {len(opened)} opened or checked")
+                for ref in dict.fromkeys(opened):
+                    print(f"      {ref[:150]}")
+                if slug and slug.lower() in trace.lower():
+                    print(f"      WARNING: {slug} appears in this run; it may have seen the answers. Read {path}")
+
+
 def main() -> int:
     argv = sys.argv[1:]
     extra: list[str] = []
@@ -130,7 +180,7 @@ def main() -> int:
     p.add_argument("--judge", default="claude-sonnet-5-5", help="judge; keep it different from --model")
     p.add_argument("--jobs", type=int, default=4, help="runs at once, 1-8")
     p.add_argument("--max-turns", type=int, default=50)
-    p.add_argument("--timeout", type=int, default=900, help="seconds per run")
+    p.add_argument("--timeout", type=int, help="seconds per run (default 900, or 1800 with web access)")
     p.add_argument("--max-cost", type=float, help="stop starting runs past this many dollars (list price)")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
@@ -138,8 +188,11 @@ def main() -> int:
     skill, src = REPO / "skills" / a.skill, EVALS / a.skill
     if not (skill / "SKILL.md").is_file() or not (src / "evals.json").is_file():
         p.error(f"{a.skill} needs both skills/{a.skill}/SKILL.md and evals/{a.skill}/evals.json")
-    cases = [c for c in json.loads((src / "evals.json").read_text())["evals"]
+    spec = json.loads((src / "evals.json").read_text())
+    web = spec.get("web", [])
+    cases = [c for c in spec["evals"]
              if any(fnmatch.fnmatch(c["id"], g) for g in a.case.split(","))]
+    a.timeout = a.timeout or (1800 if web else 900)
     if not cases:
         p.error(f"no scenario matches {a.case}")
 
@@ -158,7 +211,11 @@ def main() -> int:
            "--no-publish", "--threshold", "0", "--output-dir", str(out)]
     if a.max_cost is not None:
         cmd += ["--max-cost-usd", str(a.max_cost)]
+    if web:
+        cmd += ["--keep-temp"]
     cmd += [*extra, "--allow-tools", "Bash", "Write", "Edit"]
+    if web:
+        cmd += ["WebSearch", *(f"WebFetch(domain:{d})" for d in web)]
 
     checks = sum(len(c["expect"]) for c in cases)
     print(f"{len(cases)} scenarios x {a.runs} runs x 2 arms = {len(cases) * a.runs * 2} agent runs ({a.model}), "
@@ -168,6 +225,8 @@ def main() -> int:
     env = dict(os.environ)
     env["PATH"] = f"{build_bin(root, declared_packages(skill))}:{env['PATH']}"
     code = subprocess.run(cmd, env=env).returncode
+    if web and (out / "aggregate-result.json").is_file():
+        web_report(out / "aggregate-result.json")
     print(f"results: {out}")
     return code
 
