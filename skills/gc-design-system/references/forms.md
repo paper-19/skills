@@ -1,11 +1,11 @@
 # Forms: components, validation, errors
 
-GCDS 1.7.0 form components: `gcds-input`, `gcds-textarea`, `gcds-select`, `gcds-radios`, `gcds-checkboxes`,
+GCDS form components: `gcds-input`, `gcds-textarea`, `gcds-select`, `gcds-radios`, `gcds-checkboxes`,
 `gcds-date-input`, `gcds-file-uploader`, grouped with `gcds-fieldset`, with `gcds-error-message` and
 `gcds-error-summary`. Attributes: `gcds-lookup.mjs props <tag>`. Docs: each component page plus "Validate form
 components" (https://design-system.canada.ca/en/components/validate-form-components/, French
-https://design-system.canada.ca/fr/composants/valider-les-composants-de-formulaire/). Behaviour marked **1.7.0** was
-read in the package source and isn't in the docs.
+https://design-system.canada.ca/fr/composants/valider-les-composants-de-formulaire/). Behaviour marked **not in
+the docs** was read in the package source.
 
 ## Contents
 1. Choosing a form component
@@ -49,9 +49,9 @@ inside a `<form>`; `novalidate` on a form with GCDS fields) in any file that hol
   `validate-on="other"`) and cancels the submission while it has an error. Fields placed outside the form with
   `form="id"` are associated with it but don't validate or block on submit.
 - **Submit and reset buttons**: `<gcds-button type="submit">` inside the form (light DOM). Enter in a `gcds-input`
-  submits its form (**1.7.0:** and throws if the input isn't in a form).
+  submits its form (**not in the docs:** and throws if the input isn't in a form).
 - **Reset** (`<form>.reset()`, reset buttons) restores each component's initial value.
-- **1.7.0:** checkboxes add their values through a `formdata` listener on the whole document, which doesn't check
+- **Not in the docs:** checkboxes add their values through a `formdata` listener on the whole document, which doesn't check
   which form is submitting: give checkbox groups names unique on the page.
 - Methods on every form component: `validate()`, `checkValidity()` (native validity only, not custom validators),
   `getValidationMessage()`; property `validity`.
@@ -86,8 +86,14 @@ inside a `<form>`; `novalidate` on a form with GCDS fields) in any file that hol
 - **Events**: `gcdsError` (detail `{message: "Label - reason"}`) and `gcdsValid` after each validation.
 - **Server-side errors**: render `error-message="…"` on the field (it shows the error and sets `aria-invalid`
   without emitting `gcdsError`) and list it in the summary with `error-links`.
-- **1.7.0:** a format error on an optional field (bad email, too long, out of range) shows inline and blocks submit,
-  but emits no `gcdsError`, so it's missing from a listening error summary.
+- **Not in the docs:** a format error on an optional field (bad email, too long, out of range) shows inline and blocks submit,
+  but emits no `gcdsError`, so it's missing from a listening error summary. To list it, add a `validator` that
+  checks the format and accepts an empty value.
+- **Not in the docs:** when a field fails one check and then a different one, the error summary lists both until the
+  field is valid. One validator that covers both cases avoids it.
+- **Not in the docs:** with the default `validate-on="blur"`, pressing the submit button right after typing something wrong
+  can do nothing: leaving the field shows its error, which pushes the button away before the mouse is released. If
+  people say Send needs two clicks, set `validate-on="submit"` on the fields above it.
 
 ## 4. Error messages and the error summary
 
@@ -98,7 +104,7 @@ point that control's `aria-describedby` at the id.
 
 ### gcds-error-summary
 The list of problems in a form, shown on submit when there are any, with links that move focus to each field.
-- **Place it inside the same `<form>` as the fields, first in the form.** (**1.7.0:** it only collects events and
+- **Place it inside the same `<form>` as the fields, first in the form.** (**Not in the docs:** it only collects events and
   submits from fields whose `closest('form')` is its own; outside the form it never shows anything.)
 - **`listen`** (default): collects `gcdsError`/`gcdsValid` from GCDS components; on submit, lists the errors in
   their on-screen order, then moves focus to itself. Items read "Label - message".
@@ -136,7 +142,7 @@ The list of problems in a form, shown on submit when there are any, with links t
 
 - **gcds-input** (`input-id`, `label`, `name` required): `type` `text` (also for names, codes, non-quantity numbers,
   decimals), `email`, `tel`, `password` (constraints in the hint), `number` (whole quantities), `search`, `url`.
-  `autocomplete` for personal data. `suggestions` (JSON options) for a datalist. **1.7.0:** no `placeholder`.
+  `autocomplete` for personal data. `suggestions` (JSON options) for a datalist. **Not in the docs:** no `placeholder`.
 - **gcds-textarea** (`textarea-id`, `label`, `name`): `maxlength` adds a "Characters left" counter with a hidden
   "You can enter up to N characters" (the docs write `max-length`; the attribute is `maxlength`). `rows`.
 - **gcds-select** (`select-id`, `label`, `name`): options as `<option>` (and `<optgroup>`) children; there is no
@@ -144,15 +150,16 @@ The list of problems in a form, shown on submit when there are any, with links t
   so nothing is pre-selected.
 - **gcds-radios** (`name`, `legend`, `options` required): `options` JSON
   `'[{"id":"yes","label":"Yes","value":"yes"},{"id":"no","label":"No","value":"no"}]'` (`id`, `label`, `value`
-  required; `hint`, `checked` optional). **1.7.0:** at least two options or it doesn't render; any other key, or
-  `checked` as anything but a JSON boolean (`"checked": true`), invalidates the options.
+  required; `hint`, `checked` optional). **Not in the docs:** at least two options or it doesn't render; any other key, or
+  `checked` as anything but a JSON boolean (`"checked": true`), invalidates the options. Before 1.8.0 a preset or
+  script-assigned value isn't submitted with the form.
 - **gcds-checkboxes** (`name`, `options` required; `legend` for a group): `options` JSON with `id`, `label` required,
-  `value`, `hint`, `checked` optional. **1.7.0:** `checked` must be a JSON boolean (`"checked": true`, not
+  `value`, `hint`, `checked` optional. **Not in the docs:** `checked` must be a JSON boolean (`"checked": true`, not
   `"true"`) or nothing renders; a missing `value` submits `on`; one option renders a single checkbox without a
   fieldset (use `hide-label` there, `hide-legend` for groups). Don't pre-check.
 - **gcds-date-input** (`name`, `legend`, `format` required): `full` (month name, day, year; English order month day
   year, French day month year), `compact` (month and year), `iso` (numeric year, month, day). `min`/`max`. Hint: show
-  the expected form ("For example, 7 9 2021"). **1.7.0:** only `gcdsError`/`gcdsValid` come from the date input
+  the expected form ("For example, 7 9 2021"). **Not in the docs:** only `gcdsError`/`gcdsValid` come from the date input
   itself; the change, input, focus and blur events you see are its sub-fields'.
 - **gcds-file-uploader** (`uploader-id`, `label`, `name`): `accept`, `multiple`; hint states types and maximum size.
   Selected files listed with Remove buttons. Read `files` (FileList) and `value` (names).

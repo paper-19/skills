@@ -1,14 +1,13 @@
 # Components: choosing one, using it, what it does for you
 
-GCDS 1.7.0 (`@gcds-core/components`). Docs: https://design-system.canada.ca/en/components/ (French
-https://design-system.canada.ca/fr/composants/), 35 documented components; the package also has `gcds-breadcrumbs-item`,
-`gcds-grid-col`, `gcds-nav-group`, `gcds-nav-link` and the internal `gcds-label` and `gcds-hint`. 1.7.0 changed only
-the error message icon and error summary list markers, and added a Custom Elements Manifest (`setup.md` §1).
+Docs: https://design-system.canada.ca/en/components/ (French https://design-system.canada.ca/fr/composants/). The
+package also has `gcds-breadcrumbs-item`, `gcds-grid-col`, `gcds-nav-group`, `gcds-nav-link`, `gcds-tag` (no docs page
+yet) and the internal `gcds-label` and `gcds-hint`.
 
 **Attribute tables are not repeated here.** The installed package is the source of truth:
 `node <skill-dir>/scripts/gcds-lookup.mjs props <tag>` lists every attribute (values, default,
 required), slot, event, method and component token. This file holds what the package can't tell you: when to use a
-component, its rules, and behaviour the docs don't mention (marked **1.7.0**: read in the package source).
+component, its rules, and behaviour read in the package source (marked **not in the docs**).
 
 Forms (`gcds-input`, `gcds-checkboxes`, error summary…) are in `forms.md`.
 
@@ -18,7 +17,7 @@ Forms (`gcds-input`, `gcds-checkboxes`, error summary…) are in `forms.md`.
 3. Page frame (mandatory): header, footer, signature, language toggle, date modified
 4. Navigation: breadcrumbs, top nav, side nav, theme and topic menu, search, pagination
 5. Actions and messages: button, link, alert, notice, details, card
-6. Content and layout: heading, text, container, grid, icon, screenreader-only, stepper, table
+6. Content and layout: heading, text, container, grid, icon, tag, screenreader-only, stepper, table
 
 ## 1. Which component?
 
@@ -38,6 +37,7 @@ Forms (`gcds-input`, `gcds-checkboxes`, error summary…) are in `forms.md`.
 | notice something that's part of the page from the start | `gcds-notice` | an alert, a Markdown blockquote or bold text for anything that matters |
 | open optional, secondary content | `gcds-details` (GCDS's accordion) | nested details, details for essential content |
 | pick one of several related destinations, each with a summary | `gcds-card` in a `gcds-grid` | cards for Canada.ca landing/theme doormats |
+| see an item's category or status at a glance | `gcds-tag` | a button, a filter, colour alone |
 | read a heading or paragraph in GCDS type | `gcds-heading`, `gcds-text` | bold text as a heading |
 | hear context sighted people get visually | `gcds-sr-only` | `aria-label` in the other language |
 | compare records with shared attributes | `gcds-table` | a grid of cards |
@@ -57,7 +57,7 @@ Confusable pairs:
 - **Table vs cards vs list.** Table for items sharing attributes, to compare; a plain list for items that don't.
 
 No GCDS component exists for: tabs, modal dialog, date picker, banner, accordion group (use details), tooltip,
-progress bar, tags, charts. "Something missing?" → your own markup, styled with GCDS tokens (`foundations.md`), keeping
+progress bar, charts. "Something missing?" → your own markup, styled with GCDS tokens (`foundations.md`), keeping
 WCAG and the content rules; the docs' "Get involved" page takes component requests.
 
 ## 2. How every component behaves
@@ -111,7 +111,7 @@ the other official language; it renders the language toggle) and `skip-to-href` 
   replacement `gcds-lang-toggle`), `signature` (a replacement `gcds-signature`), `search` (`gcds-search`), `menu`
   (`gcds-top-nav` or `gcds-topic-menu`), `breadcrumb` (`gcds-breadcrumbs`), `account` (a `gcds-button`, styled as the
   Canada.ca contextual "Sign in" button; label "Sign in"/"Sign out", ≤ 12 characters on small screens).
-- **1.7.0:** the documented `signature-variant` attribute doesn't exist; the header always draws the colour
+- **Not in the docs:** the documented `signature-variant` attribute doesn't exist; the header always draws the colour
   signature (a white one needs `<gcds-signature slot="signature" variant="white" has-link>`, and Canada.ca forbids
   it). Its bottom margin is `!important` inside the shadow root: change it with `--gcds-header-margin`, not
   `margin`. The docs' `alignment="right"` on top nav is invalid (`start | end`).
@@ -131,8 +131,8 @@ The GC-branded footer landmark (`role="contentinfo"`). Three bands:
   "Terms and conditions" (French "Avis") and "Privacy" ("Confidentialité"). Social media, Mobile applications and
   About Canada.ca may be dropped on transactional and campaign pages; on transactional pages Terms and Privacy
   must not end the person's session.
-- **1.7.0:** the landmark is labelled "Footer" in both languages (a GCDS bug, not yours); no "Top of page" link is
-  rendered; the wordmark is always the colour variant. Never modify the wordmark.
+- **Not in the docs:** no "Top of page" link is rendered; the wordmark is always the colour variant. Before 1.8.0 the
+  landmark is labelled "Footer" in both languages (a GCDS bug: upgrade). Never modify the wordmark.
 
 ### gcds-signature
 The FIP signature (`type="signature"`, header) or Canada wordmark (`type="wordmark"`, footer). The header and footer
@@ -152,7 +152,7 @@ person's data; new ones must support it.
 The date the page last changed meaningfully (or, `type="version"`, an application's version) in the slot:
 `<gcds-date-modified>2026-10-27</gcds-date-modified>`. Format `YYYY-MM-DD` in both languages. Place it left-aligned
 at the end of the main content, before the footer, in the same place on every page, below any page feedback tool.
-Update it for significant content changes or a full content review, not typos or code. **1.7.0:** an empty element
+Update it for significant content changes or a full content review, not typos or code. **Not in the docs:** an empty element
 renders nothing and logs an error; no date validation; label "Date modified:" / "Date de modification :".
 
 ## 4. Navigation
@@ -167,30 +167,32 @@ pages, or pages in both languages at once.
   parents). Ordered by hierarchy, each unique, short (ideally under 20 characters). Never generated from how the
   person arrived. Not for progress through a task.
 - Each item: `<gcds-breadcrumbs-item href="/en/services">Services</gcds-breadcrumbs-item>` (`href` required).
-- **1.7.0:** nav label "Breadcrumb" / "Chemin de navigation"; no "You are here:" hidden text and no `aria-current`.
+- **Not in the docs:** nav label "Breadcrumb" / "Chemin de navigation"; no "You are here:" hidden text and no `aria-current`.
 
 ### gcds-top-nav (+ gcds-nav-group, gcds-nav-link)
 Horizontal site navigation, optional, on every page in the header's `menu` slot. `label` (required) names the
 landmark. Home link in the `home` slot (`<gcds-nav-link slot="home" href="/">Site name</gcds-nav-link>`; on mobile it
 doesn't link). Top-level `gcds-nav-link`s and `gcds-nav-group`s (`open-trigger`, `menu-label` required) of 2–5
 links, at most 7. `current` on the link for this page sets `aria-current="page"`.
-- **1.7.0:** only 2 levels: a group nested in a group inside a top nav **removes itself from the page**; `open` on a
+- **Not in the docs:** only 2 levels: a group nested in a group inside a top nav **removes itself from the page**; `open` on a
   group directly in the top nav is reset to closed; `alignment` is `start | end`. The landmark name gets a long
-  keyboard-instructions sentence appended. Opening the mobile menu fixes `body` position.
+  keyboard-instructions sentence appended. Below 48em (64em before 1.7.1) it collapses behind a "Menu" button;
+  opening that menu fixes `body` position.
 
 ### gcds-side-nav
 Vertical navigation on the left, up to 3 levels, for documentation-like products with many sections. `label`
 required; `home` slot as in top nav (without one, `label` shows as a visible heading). Groups expand and collapse,
 `open` works here. Order top level by priority, group like items, alphabetical for known-item lookup, sequential for
 processes. Keep it consistent with breadcrumbs.
-- **1.7.0:** below 64em (1024px) it collapses behind a "Menu" button and opens over the page with a "Close" /
+- **Not in the docs:** below 48em (768px; 64em before 1.7.1) it collapses behind a "Menu" button and opens over the page with a "Close" /
   « Fermer » button; the landmark name gets the same long keyboard-instructions sentence as the top nav.
 
 ### gcds-topic-menu
 Canada.ca's theme and topic menu, in the header's `menu` slot. Canada.ca makes it mandatory on standard pages
 (removable when analytics show under 1% use, with conditions) and theme and topic pages; GCDS lists no requirement.
-**1.7.0:** at load it **fetches** `https://www.canada.ca/content/dam/canada/sitemenu/sitemenu-v2-<lang>.html` and
-injects it (falling back to a bundled copy), so it breaks a "nothing from other origins" policy or a strict CSP.
+**Security: before 1.7.1 it puts HTML fetched from canada.ca into the page without sanitizing it: upgrade.**
+**Not in the docs:** at load it **fetches** `https://www.canada.ca/content/dam/canada/sitemenu/sitemenu-v2-<lang>.html`
+and injects it (falling back to a bundled copy), so it breaks a "nothing from other origins" policy or a strict CSP.
 Content isn't yours to change; `home` only on the Canada.ca home page. Not for non-Canada.ca sites.
 
 ### gcds-search
@@ -206,11 +208,12 @@ Required on Canada.ca standard and campaign pages, with default GC Search indexi
 - A search of other datasets goes in the page content, not the header.
 
 ### gcds-pagination
-Divides very long content or results into linked pages. `label` required: it names the landmark and ends each page
-link's name ("Page 3 of 15 of {label}"), so make it read well ("Search results").
+Divides very long content or results into linked pages. `label` required: it names the landmark and ends each
+numbered link's name ("Page 3 of 15 of {label}"), so make it read well ("Search results"). Previous and next are
+named "Next: Page 4 of 15" (before 1.8.0, "Next page: Page 4 of 15 of {label}": tests that find them by name change).
 - `display="simple"` (2–5 pages, a sequence): `previous-href`/`next-href` with `previous-label`/`next-label` (the
   adjacent page title, or "2 of 3"); leave out `previous-href` on the first page and `next-href` on the last.
-- `display="list"` (many pages; default): `total-pages`, `current-page`. **1.7.0:** without `url`, page links are
+- `display="list"` (many pages; default): `total-pages`, `current-page`. **Not in the docs:** without `url`, page links are
   `javascript:void(0)` and do nothing unless you handle `gcdsClick` (detail `{page, href}`); `url` builds only
   `?query#fragment` hrefs (keys with `::offset`/`::match` modifiers), never path URLs like `/page/2`. For path-based
   pages use simple display.
@@ -227,7 +230,7 @@ For an action. Label: a verb or verb + noun ("Submit", "Get estimate"), sentence
   `download`; `disabled` is ignored).
 - `size="small"` only where space is tight (AA but not AAA target size); `start` is always regular.
 - `disabled` sparingly; prefer letting people submit and showing error messages.
-- **1.7.0:** `submit`/`reset` work by adding a hidden native button to `closest('form')`, so the gcds-button must be
+- **Not in the docs:** `submit`/`reset` work by adding a hidden native button to `closest('form')`, so the gcds-button must be
   inside the `<form>` in the light DOM; `value` is sent only with a `name` and only by the clicked button.
   `target="_blank"` adds an external icon with "Opens in a new tab." `button-id` sets the inner element's id (the
   docs example wrongly uses `id`). Full width below 30rem.
@@ -239,7 +242,7 @@ in a list. Avoid external links mid-task and avoid new tabs.
 - `href` required. Downloads: `download`, with file type and size in the text, outside paragraphs:
   `<gcds-link href="/files/guide.pdf" download>Guide 2026 (PDF, 1.5 MB)</gcds-link>`. `mailto:` and `tel:` get icons.
   `link-role="light"` on dark backgrounds (check contrast); `display="block"`; `size`.
-- **1.7.0:** `external` (and `target="_blank"` alone) adds an external icon **and forces `target="_blank"` and
+- **Not in the docs:** `external` (and `target="_blank"` alone) adds an external icon **and forces `target="_blank"` and
   `rel="noopener noreferrer"`**: it opens a new tab, which the design guidance warns against. Each icon adds
   hidden text to the link's name ("(Opens destination in a new tab.)", "(Attempts to download a file to the
   device.)", …), translated by `lang`.
@@ -253,7 +256,7 @@ An event-driven message (`heading` required, `alert-role` `info` default, `succe
   complementary, with the next step or a link.
 - Dismiss button (default shown; `hide-close-btn` hides it): keep it when people can continue without acting
   (often info, success); remove it when they must resolve the issue (often danger).
-- **1.7.0:** the heading is bold text, **not a heading element**; dismissal can't be undone (no reopen method);
+- **Not in the docs:** the heading is bold text, **not a heading element**; dismissal can't be undone (no reopen method);
   `container` works only with `is-fixed`, and `is-fixed` is `position: sticky` at the top. Info and success alerts
   are announced through a shared live region, whether present at load or added later.
 
@@ -263,7 +266,7 @@ A prominent message that's part of the page (all three required: `notice-role` `
 ideally three sentences or fewer, linking to details elsewhere. Use words in the title that match the role
 ("Warning", "Success"). Few per page; remove when no longer needed. Place it where you'd place an important
 paragraph, often at the top of the page or section; never inside a form component.
-- **1.7.0:** renders nothing when the slot is empty or a required prop is missing; screen readers hear a prefix
+- **Not in the docs:** renders nothing when the slot is empty or a required prop is missing; screen readers hear a prefix
   ("Warning: ", "Avertissement : ") before the title.
 - Write the body as `<gcds-text>` children.
 
@@ -272,7 +275,7 @@ GCDS's accordion: a button that shows or hides secondary content. `details-title
 expanded (consider opening the first of a set). Titles specific and distinct ("Maximum coverage for your physio
 benefit", not "Read more"); warn in the title before sensitive content. Never nest details; don't hide essential
 content or a long run of paragraphs; consider subheadings instead.
-- **1.7.0:** a native `<details>` holds the content, so find-in-page opens it; details open when printing (on the
+- **Not in the docs:** a native `<details>` holds the content, so find-in-page opens it; details open when printing (on the
   window's `beforeprint` event, which print emulation in a test browser doesn't fire: dispatch it) and close again
   after; `toggle()` method; `gcdsClick` has no detail. In print the panel's screen border (an absolutely placed
   `:before`) can hang from the top of the page: `@media print { gcds-details { --gcds-details-panel-border-width: 0; } }`.
@@ -284,8 +287,8 @@ default slot), `badge` (≤ 20 characters: "New", "Updated"…), image (`img-src
 - No interactive elements in the slot. Group cards in a `gcds-grid` (2–3 per row on desktop, 1 on mobile) with the
   same parts on each card. On Canada.ca, not a substitute for the landing and theme page doormats.
 - `slot="title"` (1.6.0+) for a rich title (`<abbr>`, `<em>`, an icon).
-- **1.7.0:** `rel` and `target` are **dropped when `card-title-tag` is set**; a badge over 20 characters hides only
-  the badge; after upgrade the card adds `<span data-gcds-text-mirror>` children to its light DOM holding its title
+- **Not in the docs:** `rel` and `target` are **dropped when `card-title-tag` is set**; a badge over 20 characters hides only
+  the badge; once registered the card adds `<span data-gcds-text-mirror>` children to its light DOM holding its title
   and description (the slotted, visible text: expect them in tests and DOM snapshots); max width 34.125rem. Focus
   shows on the whole card (`:focus-within`), not on the link inside it.
 
@@ -301,7 +304,7 @@ A paragraph in GCDS type (`<p>`; `size="small"` wraps it in `<small>` for captio
 per line by default. `text-role` `primary|secondary|light`; `margin-top`/`margin-bottom` (default 0 / 300); `display`.
 - Bold (`<strong>`) for emphasis, not as a heading; italics only for legal references, other-language words and
   titles of works; underline only for links; monospace for code and file names.
-- **1.7.0:** `character-limit="false"` **removes** the 65ch cap (the docs say it shortens lines); there is no `code`
+- **Not in the docs:** `character-limit="false"` **removes** the 65ch cap (the docs say it shortens lines); there is no `code`
   styling inside gcds-text (the docs say there is); the wrapper is always a `<p>`, so don't slot lists or headings.
 
 ### gcds-container
@@ -317,15 +320,22 @@ Responsive columns. `columns`, `columns-tablet` (≥ 48em), `columns-desktop` (�
 `aside`, `nav`, `main`, `dl`: use `ul` for a list of cards, with each child as a list item; the list is in its
 shadow root, so an HTML validator rejects the `<li>`s, and a site that validates its HTML uses its own `<ul>`), `equal-row-height`,
 alignment props. Mobile one column; tablet one or two; desktop three or four.
-- **1.7.0:** with no `columns*` attribute the grid becomes a 6/12-column system for `gcds-grid-col` children
+- **Not in the docs:** with no `columns*` attribute the grid becomes a 6/12-column system for `gcds-grid-col` children
   (`tablet` 1–6, `desktop` 1–12; undocumented on the site); `container` wraps it in a container, and `alignment`
   only works together with `container`.
 
 ### gcds-icon
-`name` required (20 names in 1.7.0: `gcds-lookup.mjs icons`). Pair it with text; alone only when universally
+`name` required (the names: `gcds-lookup.mjs icons`). Pair it with text; alone only when universally
 understood (search). Decorative by default (`aria-hidden`); give `label` only when there is no accompanying text.
 Size to the text (`size` `text-small`, `text`, `h6`…`h1`, `inherit` default). Interactive icon without text: at
 least 24×24px, ideally 44×44. Glyphs are the `gcds-icons` font.
+
+### gcds-tag
+A static label that categorizes or describes an item (1.8.0+; no docs page yet, so all of this is from the package).
+Text in the slot; `color` (`gray` default, `blue`, `green`, `purple`, `red`, `yellow`), `size` (`regular`, `small`).
+- Colours are decorative: the words carry the meaning. It isn't a link, button or filter, and has no click event.
+- Over about 20 characters the text is cut off, and the tag becomes focusable with the full text in a tooltip: keep it
+  short. For "New" or "Updated" on a card, use the card's `badge`.
 
 ### gcds-sr-only
 Text only assistive technology reads. `tag` `p` (default), `span` (inside links, buttons, headings), `h1`–`h6`.
@@ -335,7 +345,7 @@ page's language).
 
 ### gcds-stepper
 "Step 2 of 4" before the step title, as one heading. `current-step`, `total-steps` required; `tag` `h1`|`h2`|`h3`
-(default h2) from the outline; the step title in the slot, always. **1.7.0:** renders nothing when empty, when
+(default h2) from the outline; the step title in the slot, always. **Not in the docs:** renders nothing when empty, when
 `current-step` < 1 or > `total-steps`.
 
 ### gcds-table
@@ -350,6 +360,6 @@ Data in rows and columns, with optional sort, filter and pagination. `columns` a
   On mobile, columns become labelled rows: better for lookup than comparison.
 - Custom cell markup: `<template slot="cell:<field>">` with `data-bind="<field>"` / `data-bind-<attr>="<field>"` on its
   first element; a plain `slot="cell:x"` element is never shown. Cell values are text, not HTML.
-- **1.7.0:** field names must not contain `-` (the sort dialog splits on it; use `snake_case`); `sortDirection`
+- **Not in the docs:** field names must not contain `-` (the sort dialog splits on it; use `snake_case`); `sortDirection`
   applies only when sorting is on; one sort column at a time; `getVisibleRows()` method; `gcdsTableStateChange`
   fires only when the visible rows change. Built on a native `<dialog>` for filter and sort.

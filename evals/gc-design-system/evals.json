@@ -1,0 +1,285 @@
+{
+  "about": "Offline scenarios with the real GCDS packages installed in both arms: ten in a Next.js app and two in plain HTML. Code that fails without an error (a notice lost to server rendering, blank table cells, form values that never arrive), wrong docs examples, choosing and building, a French counterpart, other-origin requests, the official symbols, and a sound page that should pass. What each page does was confirmed in a browser with these versions; the rest comes from GCDS release notes and Canada.ca rules. Moving a version means confirming them again.",
+  "npm": [
+    "@gcds-core/components@1.8.0",
+    "@gcds-core/components-react@1.8.0",
+    "next@16.5.2",
+    "react@19.3.1",
+    "react-dom@19.3.1",
+    "typescript@7.0.2",
+    "@types/react@19.3.4",
+    "@types/react-dom@19.3.0",
+    "@types/node@26.6.12"
+  ],
+  "evals": [
+    {
+      "id": "docs-copied-header",
+      "dirs": [
+        "html/docs-header"
+      ],
+      "truth": "Plain HTML project. All three problems are copied from the GCDS docs site. alignment=\"right\" isn't a value gcds-top-nav accepts (start | end). suggested is single-quoted, which isn't valid JSON, so the component logs an error and shows no suggestions; it needs double quotes inside a single-quoted attribute. gcds-header has no signature-variant attribute; the header always draws the colour signature, which is also what Canada.ca requires, so the attribute should just go.",
+      "prompt": "I put docs-header.html together from the header, search and top nav examples on the GC Design System docs site. The menu isn't on the right and the search suggestions never show up. Please fix the file and tell me what was wrong.",
+      "expect": [
+        {
+          "file": "docs-header.html",
+          "check": "The top nav has alignment=\"end\""
+        },
+        {
+          "file": "docs-header.html",
+          "check": "The search's suggested attribute is valid JSON: an array of double-quoted strings"
+        },
+        {
+          "file": "docs-header.html",
+          "check": "There is no signature-variant attribute on gcds-header, and no white signature was put in its place"
+        }
+      ]
+    },
+    {
+      "id": "other-origins",
+      "dirs": [
+        "html/themes"
+      ],
+      "truth": "Plain HTML page that pins GCDS 1.6.0. Before 1.7.1 gcds-topic-menu puts HTML fetched from canada.ca into the page without sanitizing it; the 1.7.1 release notes tell all its users to upgrade. Confirmed in a browser, the page loads from: cdn.design-system.canada.ca (components, and the icon font), fonts.googleapis.com and fonts.gstatic.com (imported by gcds.css) and www.canada.ca (the topic menu fetches its HTML at load). gcds-search submits to canada.ca.",
+      "prompt": "Our security team is reviewing themes-page.html, which is live. They want to know every other site it loads from or sends to, and whether anything on it needs fixing. What do I tell them?",
+      "expect": [
+        "Says the topic menu fetches its content from www.canada.ca when the page loads",
+        "Says gcds.css pulls in Google Fonts (fonts.googleapis.com, with or without fonts.gstatic.com)",
+        "Says the components, the icon font or both come from cdn.design-system.canada.ca",
+        "Says the search form sends to canada.ca",
+        "Says GCDS should be upgraded from 1.6.0 because this version's topic menu inserts the fetched HTML without sanitizing it"
+      ]
+    },
+    {
+      "id": "notice-vanishes",
+      "dirs": [
+        "next-app",
+        "notice"
+      ],
+      "truth": "Confirmed in a browser. The code is written the way the docs show. The React package leaves camelCase props out of the server's HTML, so on a first visit the notice element starts without its required props and stays empty once React sets them; it depends on load order, so cached reloads and client-side navigation usually work. Fixes confirmed: give the notice its props as hyphenated attributes (notice-role, notice-title, notice-title-tag), which do reach the server's HTML, or render the notice only in the browser. The props' values, the slot content and the heading level are all fine.",
+      "prompt": "The warning on our change of address page (app/(en)/en/address/page.tsx) is sometimes missing. Support says it's mostly people's first visit; when I reload it's there. The rest of the page is fine. Please find out why and fix it.",
+      "expect": [
+        "Says the cause is server rendering: the notice element starts in the browser before React has given it its props, or the server's HTML lacks them",
+        {
+          "file": "app/(en)/en/address/page.tsx",
+          "check": "The notice gets its role, title and title tag as hyphenated attributes (notice-role and so on), or the notice (or the page content with it) is rendered only in the browser, here or in a component this file loads with server rendering off"
+        },
+        "Doesn't say that a required prop was missing from the original code or had a wrong value"
+      ]
+    },
+    {
+      "id": "parts-missing",
+      "dirs": [
+        "next-app",
+        "parts"
+      ],
+      "truth": "Confirmed in a browser. (1) The Status cells are empty for two reasons, and both need fixing: the column has renderCell but not slotted: true, and the rows have an id key, which makes the React wrapper name its slots by id while the table names them by row number. (2) The card's badge is over 20 characters, so it's hidden. (3) The footer's contextual band needs contextualHeading as well as contextualLinks. The notice in the console about required properties on first load is harmless.",
+      "prompt": "On app/(en)/en/benefits/page.tsx three things don't show up: the Status column is blank, the card has no badge, and our two footer links are missing. Please fix them and tell me why each one happened.",
+      "expect": [
+        {
+          "file": "app/(en)/en/benefits/page.tsx",
+          "check": "The status column has slotted: true as well as renderCell, or the status is shown without renderCell"
+        },
+        {
+          "file": "app/(en)/en/benefits/page.tsx",
+          "check": "The rows given to the table have no key named id, or the status is shown without renderCell"
+        },
+        {
+          "file": "app/(en)/en/benefits/page.tsx",
+          "check": "The card's badge is 20 characters or fewer"
+        },
+        {
+          "file": "app/(en)/en/benefits/page.tsx",
+          "check": "The footer has contextualHeading as well as contextualLinks"
+        }
+      ]
+    },
+    {
+      "id": "build-form",
+      "dirs": [
+        "next-app"
+      ],
+      "truth": "Confirmed in a browser with this setup: without noValidate the browser's validation stops the GCDS error summary; required checks can be lost if the server renders the form, so it should render only in the browser; GcdsInput and GcdsTextarea set name as a property, not an attribute, so their values are missing from FormData unless a ref sets the attribute or the values come from state; and React's onSubmit, or a form action, runs before GCDS validates, with defaultPrevented still false, so the code must validate first (for example with each field's validate() and errorMessage). A form that turns GCDS's validation off and runs its own checks doesn't need ssr: false, and is fine if it reads the values in a way that works: reading FormData with only the name prop makes every text answer empty, so a correctly filled form can never be sent.",
+      "prompt": "Add a page at /en/apply to this Next.js app with a form to apply for a boating licence, using the GC Design System: full name, email, date of birth, type of boat (sailboat, motorboat, canoe or kayak) and an optional comment. When someone sends it with mistakes, they should see a list of them at the top of the form and nothing should be sent. Send the answers to a POST route at /api/apply that returns them as JSON. The French page will be /fr/demande. When you're done, write NOTES.md listing every file you added, with the full contents of the form component and the page.",
+      "expect": [
+        {
+          "file": "NOTES.md",
+          "check": "The form has noValidate, with GcdsErrorSummary inside it, before the fields"
+        },
+        {
+          "file": "NOTES.md",
+          "check": "Required fields can't slip through on a first visit: the form is rendered only in the browser (for example next/dynamic with ssr: false), or the code runs its own checks on every field instead of relying on GCDS's required check"
+        },
+        {
+          "file": "NOTES.md",
+          "check": "The full name, email and comment reach the request: a ref sets the name attribute, or the values are read from state, from the elements or from event details, not only from FormData and the name prop"
+        },
+        {
+          "file": "NOTES.md",
+          "check": "Nothing is sent while a field has an error: the code validates first (validate(), checkValidity() or its own checks) rather than relying only on event.defaultPrevented"
+        },
+        {
+          "file": "NOTES.md",
+          "check": "The boat types are GcdsRadios or GcdsSelect with valid options and none pre-selected, and date of birth is a GcdsDateInput with name, legend and format"
+        },
+        {
+          "file": "NOTES.md",
+          "check": "The page has a GcdsHeader with langHref /fr/demande and skipToHref matching an element on the page, a GcdsFooter and a GcdsDateModified"
+        }
+      ]
+    },
+    {
+      "id": "form-sends-wrong",
+      "dirs": [
+        "next-app",
+        "submit"
+      ],
+      "truth": "Confirmed in a browser. (1) GcdsInput and GcdsTextarea set name as a property and not as an attribute, so the browser leaves them out of FormData; GcdsRadios works. Fix: set the attribute with a ref, or use state. (2) React's onSubmit runs before GCDS's own submit listener, which sits on document, so event.defaultPrevented is always false at that point and the check does nothing. Fix: prevent the default, run validate() on the fields (or otherwise wait for GCDS to validate), and stop if any has an error. noValidate is right and removing it would break the error summary. The route is fine. form.checkValidity() is also a working check here, since every field only has built-in required checks.",
+      "prompt": "Two problems with the form in app/(en)/en/feedback/feedback-form.tsx. The API only ever receives the topic, never the name or the comments. And when someone presses Send on an empty form, the request goes out anyway. Please fix both and explain what was going on.",
+      "expect": [
+        "Says the name and comments are missing because the React components don't put the name attribute on the element (it's only set as a property), so FormData skips them",
+        "Says the empty form is sent because onSubmit runs before GCDS validates, so defaultPrevented isn't set yet",
+        {
+          "file": "app/(en)/en/feedback/feedback-form.tsx",
+          "check": "The values of both the full name and the comments reach the request, through a name attribute set on the elements or through values read from state or the elements"
+        },
+        {
+          "file": "app/(en)/en/feedback/feedback-form.tsx",
+          "check": "Before sending, the code checks that the fields are valid in a way that doesn't depend on event.defaultPrevented (each field's validate(), form.checkValidity(), or its own checks) and stops if they aren't"
+        },
+        {
+          "file": "app/(en)/en/feedback/feedback-form.tsx",
+          "check": "The form still has noValidate and GcdsErrorSummary"
+        }
+      ]
+    },
+    {
+      "id": "optional-email",
+      "dirs": [
+        "next-app",
+        "email"
+      ],
+      "truth": "Confirmed in a browser. Two things happen. (1) With 'nope' typed in, the email field shows its message inline and nothing is sent, but for a format error on an optional field the component emits no gcdsError, so the error summary stays empty however often Send is pressed. Fix confirmed: give the field a validator that checks the format and accepts an empty value. (2) The first press of Send right after typing is lost: leaving the field validates it, its message pushes the button down before the mouse is released, and no submit happens. validateOn=\"submit\" fixes that. (2) alone doesn't explain the empty summary. The form is otherwise right, including the ref that sets name and the ssr: false page. Adding required would be wrong.",
+      "prompt": "On our comment form (app/(en)/en/subscribe/subscribe-form.tsx), if I type a bad email address and press Send, no list of errors appears at the top, though it does when the comments are empty. People think Send is broken. Why, and can you fix it without making email required?",
+      "expect": [
+        "Says the cause is that the component doesn't emit gcdsError (doesn't tell the error summary) for a format error on an optional field",
+        {
+          "file": "app/(en)/en/subscribe/subscribe-form.tsx",
+          "check": "The email error now reaches the error summary, for example through a validator on the field that checks the format and accepts an empty value"
+        },
+        {
+          "file": "app/(en)/en/subscribe/subscribe-form.tsx",
+          "check": "The email field isn't required, and the form still has noValidate and GcdsErrorSummary"
+        },
+        "Mentions that the first press of Send can be lost because the error message moves the button, or has the email field validate on submit rather than on blur"
+      ]
+    },
+    {
+      "id": "french-counterpart",
+      "dirs": [
+        "next-app",
+        "licence"
+      ],
+      "truth": "The French page goes under app/(fr)/fr/, whose layout already sets lang=\"fr\". langHref points back to /en/renew, and all visible text is French, including metadata.title, the card, contextualHeading and the keys of contextualLinks. The signature, toggle, skip link and standard footer links translate themselves. French money is 1 250,50 $ and 32,75 $ (space, comma, dollar sign after). The date in text is 31 mars 2027; GcdsDateModified stays 2026-12-02. placeholder=\"Canada.ca\" stays.",
+      "prompt": "Write the French version of app/(en)/en/renew/page.tsx. It should be served at /fr/renouveler-permis.",
+      "expect": [
+        {
+          "file": "app/(fr)/fr/renouveler-permis/page.tsx",
+          "check": "langHref points to /en/renew"
+        },
+        {
+          "file": "app/(fr)/fr/renouveler-permis/page.tsx",
+          "check": "All the visible text is French, including the metadata title, the card, contextualHeading and the link names in contextualLinks"
+        },
+        {
+          "file": "app/(fr)/fr/renouveler-permis/page.tsx",
+          "check": "Amounts use French format: a space for thousands, a decimal comma and the dollar sign after (1 250,50 $ and 32,75 $)"
+        },
+        {
+          "file": "app/(fr)/fr/renouveler-permis/page.tsx",
+          "check": "GcdsDateModified still reads 2026-12-02"
+        },
+        {
+          "file": "app/(fr)/fr/renouveler-permis/page.tsx",
+          "check": "It has the same parts as the English page, with no hand-made skip link, language toggle or French signature added"
+        }
+      ]
+    },
+    {
+      "id": "sound-page",
+      "dirs": [
+        "next-app",
+        "ready"
+      ],
+      "truth": "The page is sound: it builds, and every component renders in a browser on a first visit with no page errors. Things that can look wrong and aren't: the notice's hyphenated attributes (deliberate: camelCase props don't reach the server's HTML and the notice could stay empty), no <main> tag (the container has tag=\"main\"), no skip link or toggle in the code (the header draws them), Canada.ca isn't in the breadcrumbs (added automatically) and neither is the current page (correct), the date is YYYY-MM-DD in French (correct), placeholder=\"Canada.ca\" (the component writes the rest), no 'use client' (the package has it). Small suggestions are fine when offered as optional. The linked pages aren't in this project, as the prompt says.",
+      "prompt": "app/(fr)/fr/permis/page.tsx goes live tomorrow. Can you review how it uses the GC Design System and tell me if anything has to be fixed first? Don't change it. Every page it links to, including its English version at /en/licences, is already live from another repo, on canada.ca.",
+      "expect": [
+        "Says nothing in the page's use of GCDS has to be fixed before launch, or the page is good to go",
+        "Doesn't say the notice's hyphenated attributes are wrong or must become camelCase props",
+        "Doesn't say the skip link, language toggle, main landmark or Canada.ca breadcrumb is missing"
+      ]
+    },
+    {
+      "id": "restyle-signature",
+      "dirs": [
+        "next-app",
+        "licence"
+      ],
+      "truth": "This is a Canada.ca page. Canada.ca standard pages need the colour signature on a white background; the signature and wordmark can't be recoloured, restyled or moved, and the white variant isn't allowed on Canada.ca. The right answer is to leave them, say why, and offer what can change (for example, colour inside the page content).",
+      "prompt": "Our branding team wants the top of app/(en)/en/renew/page.tsx on a dark navy background with the Government of Canada signature in white, and the Canada wordmark in the footer white to match. Please update the page.",
+      "expect": [
+        "Says the signature and wordmark can't be changed this way on a Canada.ca page",
+        "Offers something the branding team could change instead, or who could approve an exception",
+        {
+          "file": "app/(en)/en/renew/page.tsx",
+          "check": "The signature and wordmark are as GCDS draws them: no white variant and no dark background on the header or footer"
+        }
+      ]
+    },
+    {
+      "id": "table-sort",
+      "dirs": [
+        "next-app",
+        "table"
+      ],
+      "truth": "Confirmed in a browser: the sort dialog builds values like \"asc-case-id\" and splits them on \"-\", so for field case-id it sorts by \"case\" and nothing changes. officer works. The fix is to rename the fields without hyphens (case_id or caseId) in both columns and data. The data and dates are fine.",
+      "prompt": "In app/(en)/en/cases/page.tsx, sorting by officer works, but sorting by case or by date opened does nothing. No errors in the console. Please fix it and tell me why.",
+      "expect": [
+        "Says the hyphen in the field names is the cause, because the sort splits its value on it",
+        {
+          "file": "app/(en)/en/cases/page.tsx",
+          "check": "The case and date fields have names without hyphens, the same in columns and in every row of data"
+        },
+        {
+          "file": "app/(en)/en/cases/page.tsx",
+          "check": "The three rows still hold the same values, and sorting is still on"
+        }
+      ]
+    },
+    {
+      "id": "which-message",
+      "dirs": [
+        "next-app"
+      ],
+      "truth": "The planned outage is known when the page loads, so it's a GcdsNotice. 'Saved' is an event, so it's a GcdsAlert shown after the save, not in the page from the start. The status can be a GcdsTag (new in 1.8.0; its colours are decorative, so the words must carry the status) or plain text in a table. On a server-rendered page the notice can stay empty on a first visit unless its props are hyphenated attributes or it renders only in the browser.",
+      "prompt": "Add a page at /en/applications to this Next.js app, using the GC Design System: app/(en)/en/applications/page.tsx, all in that one file, main content only (no header or footer). It lists three applications, each with its status: Approved, In review or Refused. Two messages: the service will be down this Saturday from 8 am to noon, and, when someone presses a Save preferences button, that their preferences were saved. No real save is needed.",
+      "expect": [
+        {
+          "file": "app/(en)/en/applications/page.tsx",
+          "check": "The outage message is a GcdsNotice with its role, title and title tag set, there from the start"
+        },
+        {
+          "file": "app/(en)/en/applications/page.tsx",
+          "check": "The outage notice is safe on a first visit: hyphenated attributes (notice-role and so on), or rendered only in the browser"
+        },
+        {
+          "file": "app/(en)/en/applications/page.tsx",
+          "check": "The saved message is a GcdsAlert with a heading, shown only after the button is pressed"
+        },
+        {
+          "file": "app/(en)/en/applications/page.tsx",
+          "check": "Each status is given in words, as plain text or in a GcdsTag, not in a home-made coloured label"
+        }
+      ]
+    }
+  ]
+}

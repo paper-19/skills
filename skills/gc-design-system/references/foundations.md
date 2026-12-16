@@ -1,8 +1,8 @@
 # Foundations: tokens, colour, type, spacing, layout
 
 GCDS foundations: https://design-system.canada.ca/en/foundations/ (French
-https://design-system.canada.ca/fr/fondamentaux/). Values below are the installed 1.7.0 tokens; list or check any of
-them with `gcds-lookup.mjs tokens <filter>` and `contrast <fg> <bg>`. A stylesheet linter rule that rejects hex,
+https://design-system.canada.ca/fr/fondamentaux/). List or check any of the values below
+in the installed package with `gcds-lookup.mjs tokens <filter>` and `contrast <fg> <bg>`. A stylesheet linter rule that rejects hex,
 named and `rgb()` colours, other font families and hand-picked sizes keeps your own CSS on the tokens.
 
 ## Contents
@@ -19,7 +19,7 @@ named and `rgb()` colours, other font families and hand-picked sizes keeps your 
 
 ## 1. Tokens: three tiers
 
-All tokens are CSS custom properties on `:root` in `gcds.css` (1,133 of them).
+All tokens are CSS custom properties on `:root` in `gcds.css` (over 1,100 of them).
 Name: `--gcds-` + category + role + state + property + scale (`--gcds-button-primary-default-background`).
 - **Global** (semantic, for you): `--gcds-text-primary`, `--gcds-link-default`, `--gcds-bg-light`,
   `--gcds-border-default`, `--gcds-danger-text`, `--gcds-focus-border`, `--gcds-spacing-300`, `--gcds-font-h2`…
@@ -136,7 +136,7 @@ Smaller steps group related things; larger steps separate groups. Line things up
 
 ## 8. CSS Shortcuts
 
-`@gcds-core/css-shortcuts` (1.2.0) is GCDS's optional stylesheet of a reset, element styles and utility classes built
+`@gcds-core/css-shortcuts` is GCDS's optional stylesheet of a reset, element styles and utility classes built
 on the tokens: `mb-300`, `p-200`, `d-flex`, `gap-300`, `bg-light`, `text-secondary`…, each with responsive variants
 behind `xs:`, `sm:`, `md:`, `lg:` and `xl:` prefixes (`md:d-flex`). Docs: https://design-system.canada.ca/en/css-shortcuts/.
 It suits a page built only from GCDS and your own markup. Know what it does before adding it to a page that has other

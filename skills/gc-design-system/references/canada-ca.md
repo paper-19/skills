@@ -63,7 +63,8 @@ for this skill; where a rule comes only from them it's marked as such.
 | Page feedback ("GC Feedback") | (none) | optional, only if monitored and acted on, before the date | | |
 
 ¹ New transactional applications must support switching language; legacy ones may omit the toggle only where
-switching loses data. ² Removable from a standard page or group when analytics show under 1% use (with conditions);
+switching loses data. ² Removable from a standard page or group when analytics show under 1% use (with conditions), and not needed on a
+standard page adopting the design for the first time;
 mandatory on theme and topic pages; it will eventually be retired. No breadcrumbs on error pages or pages in both
 languages at once.
 

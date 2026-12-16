@@ -12,14 +12,16 @@ https://design-system.canada.ca/fr/demarrer/developpement/).
 
 ## 1. Packages and versions
 
-| Package | What | Latest (2026-10-31) |
-| --- | --- | --- |
-| `@gcds-core/components` | Stencil web components; `dist/gcds/gcds.css` (all tokens, a Google Fonts `@import`, the icon font from the GCDS CDN); `dist/gcds/gcds.esm.js` (registers every component, loading each on first use); `loader` (`defineCustomElements`, `setNonce`); `hydrate` (undocumented Stencil server rendering); `specs/` (Custom Elements Manifest, VS Code and JetBrains data) | 1.7.0 (2026-10-21) |
-| `@gcds-core/components-react`, `-angular`, `-vue` | wrappers around the same components for those frameworks; the docs' install pages cover them | 1.7.0 |
-| `@gcds-core/css-shortcuts` | optional reset and utility classes (`dist/gcds-css-shortcuts.min.css`; also `@import`s Google Fonts): `foundations.md` §8 | 1.2.0 |
-| `@gcds-core/fonts` | Lato 700 (normal and italic), Noto Sans 300–700 (each normal and italic), Noto Sans Mono, as woff2 and woff; `gcds-icons` (woff, ttf, eot, svg: no woff2); sample CSS with placeholder paths | 1.1.1 |
-| `@gcds-core/tokens` | the tokens as CSS, SCSS, JS, Tailwind and Figma files; only needed to use tokens outside `gcds.css` | 1.6.0 |
-| `@gcds-core/create-app` | starter-project CLI (below) | 0.1.0 |
+| Package | What |
+| --- | --- |
+| `@gcds-core/components` | Stencil web components; `dist/gcds/gcds.css` (all tokens, a Google Fonts `@import`, the icon font from the GCDS CDN); `dist/gcds/gcds.esm.js` (registers every component, loading each on first use); `loader` (`defineCustomElements`, `setNonce`); `hydrate` (undocumented Stencil server rendering); `specs/` (Custom Elements Manifest, VS Code and JetBrains data) |
+| `@gcds-core/components-react`, `-angular`, `-vue` | wrappers around the same components for those frameworks; the docs' install pages cover them. React and Next.js: `react.md` |
+| `@gcds-core/css-shortcuts` | optional reset and utility classes (`dist/gcds-css-shortcuts.min.css`; also `@import`s Google Fonts): `foundations.md` §8 |
+| `@gcds-core/fonts` | Lato 700 (normal and italic), Noto Sans 300–700 (each normal and italic), Noto Sans Mono, as woff2 and woff; `gcds-icons` (woff, ttf, eot, svg: no woff2); sample CSS with placeholder paths |
+| `@gcds-core/tokens` | the tokens as CSS, SCSS, JS, Tailwind and Figma files; only needed to use tokens outside `gcds.css` |
+| `@gcds-core/create-app` | starter-project CLI (below) |
+
+Current release of any of them: `npm view @gcds-core/components version`. They're versioned separately.
 
 - **Deprecated** (moved in 2026): `@cdssnc/gcds-components` (and its `-react`, `-angular`, `-vue` wrappers) →
   `@gcds-core/components…`; `@cdssnc/gcds-components-react-ssr` → removed, no replacement; `@cdssnc/gcds-utility` →
@@ -27,11 +29,10 @@ https://design-system.canada.ca/fr/demarrer/developpement/).
   The old packages print a deprecation notice and get no updates; `gcds-lookup.mjs version` flags them.
 - 1.x promises no breaking changes in minor or patch releases. Still pin exact versions (an exact version in
   `package.json`, or a pinned CDN URL; `@latest` brings surprise changes) and read the changelog before upgrading:
-  https://github.com/cds-snc/gcds-components/blob/main/CHANGELOG.md. Recent releases: 1.5.0 (2026-08-12: alert roles,
-  signature sizing for FIP), 1.6.0 (2026-09-08: date input `autocomplete`, card read-aloud fix, dynamic alerts
-  announced), 1.7.0 (2026-10-21: Custom Elements Manifest, error message icon, error summary list markers).
+  https://github.com/cds-snc/gcds-components/blob/main/CHANGELOG.md.
+- **Use 1.7.1 or later with `gcds-topic-menu`**: earlier releases don't sanitize the HTML it fetches.
 - When the docs and the installed package disagree, the package wins.
-- Not in GCDS (October 2026): no supported server-side rendering, no dark mode.
+- Not in GCDS: no supported server-side rendering, no dark mode.
 
 ## 2. Installing
 
@@ -53,12 +54,13 @@ then in the `head` of every page:
 ```
 (or the same two files copied or bundled into wherever the site serves its assets).
 
-**CDN**, pinned (recommended):
+**CDN**, pinned (recommended). Replace `@VERSION` with the current release of each package (`npm view <package>
+version`), never leave it or use `@latest`:
 ```html
-<link rel="stylesheet" href="https://cdn.design-system.canada.ca/@gcds-core/components@1.7.0/dist/gcds/gcds.css">
-<script type="module" src="https://cdn.design-system.canada.ca/@gcds-core/components@1.7.0/dist/gcds/gcds.esm.js"></script>
+<link rel="stylesheet" href="https://cdn.design-system.canada.ca/@gcds-core/components@VERSION/dist/gcds/gcds.css">
+<script type="module" src="https://cdn.design-system.canada.ca/@gcds-core/components@VERSION/dist/gcds/gcds.esm.js"></script>
 ```
-CSS Shortcuts, optional, after it: `https://cdn.design-system.canada.ca/@gcds-core/css-shortcuts@1.2.0/dist/gcds-css-shortcuts.min.css`
+CSS Shortcuts, optional, after it: `https://cdn.design-system.canada.ca/@gcds-core/css-shortcuts@VERSION/dist/gcds-css-shortcuts.min.css`
 (or `npm install @gcds-core/css-shortcuts`).
 
 - A `type="module"` script needs the page served over HTTP, not opened from `file://`.
@@ -87,7 +89,7 @@ and `vscode-data.json`. JetBrains IDEs read them automatically. VS Code, for HTM
 
 By default the type comes from other origins: `gcds.css` and CSS Shortcuts each start with
 `@import url("https://fonts.googleapis.com/css2?family=Lato…&family=Noto+Sans…&family=Noto+Sans+Mono…")`, and both
-declare the `gcds-icons` `@font-face` from `https://cdn.design-system.canada.ca/@gcds-core/fonts@1.1.1/icons/…`
+declare the `gcds-icons` `@font-face` from `https://cdn.design-system.canada.ca/@gcds-core/fonts@…/icons/…`
 (woff and ttf). A later stylesheet can't cancel an `@import`. To serve everything yourself:
 1. Install `@gcds-core/fonts` (pinned) and serve its `fonts/` files.
 2. Write your own `@font-face` rules, loaded before `gcds.css`: Lato 700 normal and italic; Noto Sans 300, 400,

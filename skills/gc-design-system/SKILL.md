@@ -11,19 +11,25 @@ Docs: https://design-system.canada.ca/en/ (French https://design-system.canada.c
 Canadian Digital Service; source https://github.com/cds-snc/gcds-components.
 
 **Source of truth, in order:** (1) the installed packages, through `scripts/gcds-lookup.mjs` (below); (2) the GCDS
-docs site; (3) these references (GCDS 1.7.0, October 2026). The docs site has a few wrong examples; the references
-flag them. Behaviour marked **1.7.0** in the references was read in the package source and isn't in the docs.
+docs site; (3) these references. The docs site has a few wrong examples; the references flag them. Behaviour marked
+**not in the docs** was read in the package source.
 
-## Rules (every time)
+Notes last checked against GCDS 1.8.0. `gcds-lookup.mjs version` warns when the project has a newer release: then trust
+the package over the notes.
+
+## Rules (writing or reviewing)
 
 1. **A GCDS component before your own markup.** Check `references/components.md` §1 ("Which component?"). Your CSS
    is layout glue between components, not a replacement for one.
-2. **GCDS's own element and attribute names, as in its HTML examples**: `<gcds-notice notice-role="info">`.
-   Attributes are strings: objects and arrays as JSON strings (`contextual-links='{"Contact us": "/contact"}'`),
-   booleans present or left out, events with `addEventListener('gcdsChange', …)` (`references/components.md` §2).
+2. **The form of GCDS the project already uses.** In HTML and templates, its elements and attributes:
+   `<gcds-notice notice-role="info">`, with objects and arrays as JSON strings, booleans present or left out, events
+   with `addEventListener('gcdsChange', …)` (`references/components.md` §2). In React, the components from
+   `@gcds-core/components-react`: `<GcdsCard cardTitle="…">`, with arrays and objects as they are and `onGcdsChange`.
+   **Read `references/react.md` before writing or reviewing React or Next.js code**: notices, forms and custom table
+   cells fail there without an error. These notes give HTML names; the React prop is the same name in camelCase.
 3. **Check the API in the installed package** before using an attribute (`gcds-lookup.mjs props <tag>`) and check
    the markup after writing it (`gcds-lookup.mjs check <file>`): a missing required attribute can make a component
-   render nothing.
+   render nothing. Settle by hand what the check lists as not settled by the file.
 4. **Tokens, not values.** Colours, type, spacing and sizes from `--gcds-*` tokens (global before palette). No hex
    values a token holds, no other fonts, no dark theme. A component is restyled only through its component tokens
    (`references/foundations.md`).
@@ -31,51 +37,45 @@ flag them. Behaviour marked **1.7.0** in the references was read in the package 
    `gcds-topic-menu` fetches from canada.ca; `gcds-search` submits to canada.ca by default. Serve them yourself
    where a policy or CSP requires it (`references/setup.md` §4).
 6. **Both official languages, in the same change.** Every page and string in English and French with equivalent
-   content; `<html lang>` set; the language toggle links each page to its counterpart; French runs ~30% longer.
+   content; `<html lang>` set, and `lang` on a passage in the other language; the language toggle links each page to its
+   counterpart; French runs ~30% longer.
 7. **Mandatory GC elements stay as GCDS draws them**: header (signature, language toggle, skip link), footer
    (wordmark, Terms and conditions, Privacy), date modified. Never modify, restyle or recolour the signature or
    wordmark.
 8. **One h1, headings in order**; component heading tags (`notice-title-tag`, `card-title-tag`) follow the outline.
 9. **Right feedback, right place**: notice for page content, alert for an event, error message and error summary for
-   forms. Never colour alone.
+   forms. Never colour alone. Icons get a label only when they stand alone.
 10. **Buttons act, links go.** One primary or one start button per page; `button-role="secondary"` on the rest
-    (primary is the default); `type="submit"` on submits.
+    (primary is the default); `type="submit"` on submits. Every field has a label; hints go in `hint`, never in a
+    placeholder.
 11. **Plain language, sentence case**, the Canada.ca Content Style Guide in English and the Guide de rédaction in
-    French (`references/canada-ca.md` §6–7).
+    French (`references/canada-ca.md` §6–7), with Canada.ca date and number formats. Link text says where it goes.
 12. **Look before you claim it's done**: the markup check, then the page in a browser in both languages, by
     keyboard, at 320px and wide, at 200% zoom, with an automated accessibility checker (axe). Say what you checked
     and what you didn't.
-
-## Workflow for a UI change
-
-1. **Requirements**: what is the person trying to do, on which page type? `references/canada-ca.md` §2–3.
-2. **Component**: `references/components.md` §1, then its section; forms in `references/forms.md`.
-3. **API**: `gcds-lookup.mjs props <tag>`.
-4. **Style**: tokens (`references/foundations.md`; `gcds-lookup.mjs tokens|contrast`).
-5. **French**: the French page and strings in the same change.
-6. **Copy**: `references/canada-ca.md` §6–7, and each component's content rules.
-7. **Check and verify**: `gcds-lookup.mjs check <files>`, then rule 12.
 
 ## Lookup script
 
 Offline; reads the packages installed in the project. Run from the project root (needs Node.js).
 ```
 node <skill-dir>/scripts/gcds-lookup.mjs <command> [args]
-  version                 installed @gcds-core/* packages (flags deprecated @cdssnc/* ones)
+  version                 installed @gcds-core/* packages (flags deprecated @cdssnc/* ones, and a GCDS newer than
+                          these notes)
   components [filter]     every component: tag and what it is for
   props <tag>             attributes (values, default, required), slots, events, methods, component tokens
   tokens [filter]         --gcds-* custom properties, var() resolved           tokens ^--gcds-(text|link|bg)-
   contrast <fg> <bg>      WCAG contrast of two tokens or hex colours            contrast text-secondary bg-light
   icons [filter]          gcds-icon names
-  check <file>...         <gcds-…> markup in any text file (HTML comments and, in Markdown, code skipped):
+  check <file>...         <gcds-…> markup in any text file, and <Gcds…> components in .jsx and .tsx (comments and,
+                          in Markdown, code skipped):
                           unknown tags or attributes, missing required ones, values outside a component's list,
                           "false" on a boolean that's already false, invalid JSON values, radio/checkbox options
                           and table columns the component rejects,
                           and form structure (error summary, input and submit buttons inside a <form>,
-                          novalidate on forms with GCDS fields)
+                          novalidate on forms with GCDS fields); lists apart what the file alone can't settle
 ```
 
-## Cheat sheet
+## Tokens cheat sheet
 
 **Text** `--gcds-text-primary` #333 · `--gcds-text-secondary` #595959 · `--gcds-text-light` (on dark).
 **Links** `--gcds-link-default` · `--gcds-link-hover` · `--gcds-link-visited` · `--gcds-link-light`.
@@ -88,37 +88,14 @@ node <skill-dir>/scripts/gcds-lookup.mjs <command> [args]
 Components take the bare number (`margin-bottom="300"`), CSS the token (`var(--gcds-spacing-300)`).
 **Layout** `<gcds-container layout="page">` (1140px max, 90% on small screens, aligned with header and footer) ·
 `<gcds-grid columns="1fr" columns-tablet="1fr 1fr" columns-desktop="1fr 1fr 1fr">` · breakpoints 48em, 64em.
-**Frame** `<gcds-header lang-href="/fr/…" skip-to-href="#main-content">` (+ `gcds-breadcrumbs slot="breadcrumb"`) ·
-`<main id="main-content">` or `<gcds-container id="main-content" layout="page" tag="main">` …
-`<gcds-date-modified>YYYY-MM-DD</gcds-date-modified>` ·
-`<gcds-footer display="full" contextual-heading="…" contextual-links='{"Contact us": "/contact"}'>`.
-**Messages** `<gcds-notice notice-role="info|success|warning|danger" notice-title="…" notice-title-tag="h2">` ·
-`<gcds-alert alert-role="…" heading="…">` (events only) · forms: field `error-message` + `<gcds-error-summary>`
-inside the `<form novalidate>`.
-
-## Review checklist (any UI change)
-
-- [ ] GCDS components used where they exist; attributes checked against the installed version; `check` passes
-- [ ] GCDS's names and attributes; JSON-string objects; booleans present or absent, never `"false"` when the
-      default is already false
-- [ ] Tokens, not values; no new fonts, no dark-mode styles; components restyled only via component tokens
-- [ ] Other-origin requests known and acceptable (fonts, icons, topic menu, search)
-- [ ] Header, footer, signature, wordmark, date modified present and unaltered; toggle points to this page in the
-      other language
-- [ ] French updated in the same change, equivalent, fitting; `lang` on other-language passages
-- [ ] One h1, no skipped levels, component heading tags match the outline
-- [ ] One primary or start button; others secondary; submits typed; actions are buttons, navigation is links
-- [ ] Right feedback level; error messages specific and blame-free; nothing relies on colour alone
-- [ ] Every field labelled; hints in `hint`, not placeholders; icons labelled only when alone
-- [ ] Plain language, sentence case, link text says where it goes, Canada.ca date and number formats
-- [ ] Checked in a browser: both languages, keyboard path, 320px to wide, 200% zoom, automated accessibility check
 
 ## References (read the one you need)
 
 | File | Read when |
 | --- | --- |
-| `references/components.md` | choosing a component (**"Which component?"**, confusable pairs); how components behave (attributes, shadow DOM, language, events); the **mandatory header, footer, signature, toggle, date modified**; navigation, actions, messages, content and layout components, with 1.7.0 behaviour the docs miss |
+| `references/components.md` | choosing a component (**"Which component?"**, confusable pairs); how components behave (attributes, shadow DOM, language, events); the **mandatory header, footer, signature, toggle, date modified**; navigation, actions, messages, content and layout components, with behaviour the docs miss |
 | `references/forms.md` | anything with a form: which field component, form participation, **validation**, error message and **error summary**, content rules for labels, hints and errors, events and properties from a script |
+| `references/react.md` | **any React or Next.js project**: prop and event names, what breaks under **server rendering**, submitting forms, custom table cells, links |
 | `references/foundations.md` | tokens, **colour and contrast**, type, spacing, layout and breakpoints, focus, **CSS Shortcuts**, restyling a component |
 | `references/canada-ca.md` | who the rules apply to, **mandatory elements by page type**, Basic page anatomy, **official languages**, accessibility checklist, **writing rules in English and French**, URLs |
 | `references/setup.md` | packages and deprecated names, the starter CLI, installing from npm or the CDN, **self-hosting the fonts**, editor support, upgrading and migrating from `@cdssnc/*` |

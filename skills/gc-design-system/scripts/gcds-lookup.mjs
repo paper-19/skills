@@ -6,16 +6,18 @@
 //
 //   node <skill-dir>/scripts/gcds-lookup.mjs <command> [args]
 //
-//   version                 installed @gcds-core/* packages (and deprecated @cdssnc/* ones)
+//   version                 installed @gcds-core/* packages (and deprecated @cdssnc/* ones, and a GCDS newer than the
+//                           release the skill's notes were checked against)
 //   components [filter]     every component: tag and what it is for
 //   props <tag>             attributes (values, default, required), slots, events, methods, component tokens
 //   tokens [filter]         --gcds-* custom properties, with var() references resolved      tokens ^--gcds-text-
 //   contrast <fg> <bg>      WCAG contrast ratio of two tokens or hex colours                 contrast link-default bg-light
 //   icons [filter]          names gcds-icon takes
-//   check <file>...         <gcds-…> markup in any text file (HTML comments, and code in Markdown, skipped):
+//   check <file>...         <gcds-…> markup in any text file, and React's <Gcds…> components in .jsx and .tsx
+//                           (comments, and code in Markdown, skipped):
 //                           unknown tags and attributes, missing required attributes, values outside a component's
 //                           list, "false" on a boolean that's already false, invalid JSON values and option/column
-//                           shapes, and form structure
+//                           shapes, and form structure. What can't be known from the file is listed, not passed
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
@@ -58,6 +60,22 @@ function packageDir(name) {
 
 function requirePackage(name) {
   return packageDir(name) ?? fail(`${name} isn't installed here. Run this from the project root, after npm install.`);
+}
+
+function packageVersion(name) {
+  const dir = packageDir(name);
+  return dir && JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+}
+
+/** A warning when the project's GCDS is newer than the release the notes were checked against (stated in SKILL.md). */
+function driftWarning() {
+  const skill = fs.readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8');
+  const checked = skill.match(/last checked against GCDS (\d+\.\d+\.\d+)/)?.[1];
+  const installed = packageVersion('@gcds-core/components');
+  if (!checked || !installed) return undefined;
+  const [a, b] = [installed, checked].map((v) => v.split(/[.-]/).slice(0, 3).map(Number));
+  const newer = a.map((n, i) => n - b[i]).find((d) => d !== 0) > 0;
+  return newer ? `The skill's notes were checked against GCDS ${checked} and you have ${installed}. Trust the package over the notes.` : undefined;
 }
 
 // ---- Components, from the Stencil collection the package ships: dist/collection/components/<tag>/<tag>.js
@@ -171,18 +189,107 @@ function luminance(colour) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// ---- check: a small scanner for <gcds-…> start tags in HTML and anything that holds it (templates, Markdown).
+// ---- check: a small scanner for <gcds-…> start tags in HTML and anything that holds it (templates, Markdown), and
+// for the React wrappers' <Gcds…> tags.
 
+/** `GcdsDateInput` or `GcdsSrOnly` as the element's tag. */
+const kebab = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+
+/** Stands for a value the file doesn't settle: a variable, a call, a function. */
+const UNKNOWN = Symbol('unknown');
+
+/**
+ * The value of a JavaScript literal at the start of `source`: strings, numbers, booleans, null, arrays and objects.
+ * Any part that isn't a literal is UNKNOWN, and so is an array or object with a spread.
+ */
+function literal(source) {
+  let i = 0;
+  const space = () => {
+    i += source.slice(i).match(/^\s*/)[0].length;
+  };
+  /** Moves past an expression, to the comma or bracket that ends it. */
+  const skip = () => {
+    for (let depth = 0, quote = null; i < source.length; i++) {
+      const c = source[i];
+      if (quote) {
+        if (c === '\\') i++;
+        else if (c === quote) quote = null;
+      } else if (c === '"' || c === "'" || c === '`') quote = c;
+      else if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) {
+        if (depth-- === 0) return;
+      } else if (c === ',' && depth === 0) return;
+    }
+  };
+  const value = () => {
+    space();
+    const from = i;
+    let result = UNKNOWN;
+    const simple = source.slice(i).match(/^(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`([^`\\$]*)`|(-?\d+(?:\.\d+)?|true|false|null)\b)/);
+    if (simple) {
+      i += simple[0].length;
+      result = simple[4] !== undefined ? JSON.parse(simple[4]) : (simple[1] ?? simple[2] ?? simple[3]);
+    } else if (source[i] === '[' || source[i] === '{') {
+      const array = source[i++] === '[';
+      const close = array ? ']' : '}';
+      result = array ? [] : {};
+      for (space(); i < source.length && source[i] !== close; space()) {
+        const before = i;
+        if (source.startsWith('...', i)) {
+          result = UNKNOWN;
+          skip();
+        } else if (array) {
+          const item = value();
+          if (result !== UNKNOWN) result.push(item);
+        } else {
+          const key = source.slice(i).match(/^(?:([\w$]+)|"([^"]*)"|'([^']*)')\s*(:?)/);
+          i += key?.[0].length ?? 0;
+          const item = key?.[4] ? value() : UNKNOWN; // a shorthand property or a method is UNKNOWN
+          if (!key?.[4]) skip();
+          if (result !== UNKNOWN && key) result[key[1] ?? key[2] ?? key[3]] = item;
+        }
+        space();
+        if (source[i] === ',') i++;
+        if (i === before) return UNKNOWN;
+      }
+      i++;
+    }
+    space();
+    const rest = source.slice(i).match(/^(as\s+const|as\s+[\w.<>[\]]+|satisfies\s+[\w.<>[\]]+)/);
+    if (rest) i += rest[0].length;
+    space();
+    if (i < source.length && !',]};'.includes(source[i]) && source[i - 1] !== '\n') {
+      i = from; // part of a longer expression, such as `a + b`
+      skip();
+      return UNKNOWN;
+    }
+    return result;
+  };
+  return value();
+}
+
+/** The value of an attribute's {expression}, following a name to its one `const` in the same file. */
+function expressionValue(expression, text) {
+  if (!/^[A-Za-z_$][\w$]*$/.test(expression) || /^(true|false|null|undefined)$/.test(expression)) return literal(expression);
+  const found = [...text.matchAll(new RegExp(`\\b(const|let|var)\\s+${expression.replace(/\$/g, '\\$')}\\s*(?::[^=]+)?=(?![=>])`, 'g'))];
+  return found.length === 1 && found[0][1] === 'const' ? literal(text.slice(found[0].index + found[0][0].length)) : UNKNOWN;
+}
+
+/** What any element takes in JSX. */
+const REACT_ATTRIBUTE = /^(key|ref|className|tabIndex|accessKey|autoFocus|suppressHydrationWarning|dangerouslySetInnerHTML|children|on(?!Gcds)[A-Z]\w*)$/;
 /** Attributes any HTML element takes. */
 const GLOBAL_ATTRIBUTE = /^(id|class|style|slot|part|lang|dir|hidden|inert|title|role|tabindex|accesskey|autofocus|translate|nonce|on[a-z]+|aria-[\w-]+|data-[\w-]+)$/;
 
+const HTML_TAG = /<(gcds-[a-z0-9-]+)(?=[\s/>])/g;
+// Not after a word or a closing bracket: useRef<GcdsThing> is a type.
+const REACT_TAG = /(?<![\w)\]])<(?:[A-Za-z_$][\w$]*\.)?(Gcds[A-Z]\w*)(?=[\s/>])/g;
+
 /**
- * Each <gcds-…> start tag in `text`: tag, line, attributes ({name, value}), spread. A value is a string, `true` (bare
- * attribute) or `{expression}` (a template expression in braces, not checked).
+ * Each start tag in `text` that `pattern` finds: name, line, attributes ({name, value}), spread. A value is a string,
+ * `true` (bare attribute) or `{expression}` (a template expression in braces).
  */
-function* gcdsTags(text) {
-  for (const start of text.matchAll(/<(gcds-[a-z0-9-]+)(?=[\s/>])/g)) {
-    const tag = start[1];
+function* startTags(text, pattern) {
+  for (const start of text.matchAll(pattern)) {
     const attributes = [];
     let spread = false;
     let i = start.index + start[0].length;
@@ -238,7 +345,7 @@ function* gcdsTags(text) {
       }
       attributes.push({name, value});
     }
-    yield {tag, index: start.index, line: text.slice(0, start.index).split('\n').length, attributes, spread};
+    yield {name: start[1], index: start.index, line: text.slice(0, start.index).split('\n').length, attributes, spread};
   }
 }
 
@@ -268,9 +375,16 @@ function jsonProblems(tag, name, property, value) {
   } catch {
     return ['is not valid JSON: double quotes around keys and strings, no trailing commas (the component logs an error and ignores it)'];
   }
-  const array = /\[\]/.test(resolved);
-  if (typeof data !== 'object' || data === null || Array.isArray(data) !== array) return [`must be a JSON ${array ? 'array' : 'object'}`];
+  return shapeProblems(tag, name, property, data, 'JSON ');
+}
+
+/** What the component rejects in the array or object `data`. UNKNOWN parts are let through. */
+function shapeProblems(tag, name, property, data, kind = '') {
+  if (data === UNKNOWN) return [];
+  const array = /\[\]/.test(typeOf(property));
+  if (typeof data !== 'object' || data === null || Array.isArray(data) !== array) return [`must be a ${kind}${array ? 'array' : 'object'}`];
   const problems = [];
+  const not = (value, type) => value !== UNKNOWN && typeof value !== type;
   if (name === 'options' && (tag === 'gcds-radios' || tag === 'gcds-checkboxes')) {
     // The component's own checks (gcds-radios/radio.js, gcds-checkboxes/checkbox.js): failing one renders nothing.
     const radio = tag === 'gcds-radios';
@@ -278,12 +392,13 @@ function jsonProblems(tag, name, property, value) {
     if (data.length < (radio ? 2 : 1)) problems.push(radio ? 'needs at least two options' : 'needs at least one option');
     data.forEach((option, i) => {
       const bad = [];
+      if (option === UNKNOWN) return;
       if (typeof option !== 'object' || option === null) bad.push('not an object');
       else {
         for (const key of Object.keys(option)) if (!keys.includes(key)) bad.push(`unknown key "${key}"`);
-        for (const key of radio ? ['id', 'label', 'value'] : ['id', 'label']) if (typeof option[key] !== 'string') bad.push(`"${key}" must be a string`);
-        for (const key of ['value', 'hint']) if (option[key] !== undefined && typeof option[key] !== 'string') bad.push(`"${key}" must be a string`);
-        if (option.checked !== undefined && typeof option.checked !== 'boolean') bad.push('"checked" must be true or false, not a string');
+        for (const key of radio ? ['id', 'label', 'value'] : ['id', 'label']) if (not(option[key], 'string')) bad.push(`"${key}" must be a string`);
+        for (const key of ['value', 'hint']) if (option[key] !== undefined && not(option[key], 'string')) bad.push(`"${key}" must be a string`);
+        if (option.checked !== undefined && not(option.checked, 'boolean')) bad.push('"checked" must be true or false, not a string');
       }
       if (bad.length) problems.push(`option ${i + 1}: ${[...new Set(bad)].join(', ')}`);
     });
@@ -291,44 +406,66 @@ function jsonProblems(tag, name, property, value) {
   }
   if (tag === 'gcds-table' && name === 'columns') {
     data.forEach((column, i) => {
-      if (typeof column?.field !== 'string') problems.push(`column ${i + 1} needs a "field"`);
-      else if (column.field.includes('-')) problems.push(`column "${column.field}": no "-" in field names (the sort dialog splits on it); use snake_case`);
-      if (typeof column?.header !== 'string') problems.push(`column ${i + 1} needs a "header"`);
+      if (column === UNKNOWN) return;
+      if (not(column?.field, 'string')) problems.push(`column ${i + 1} needs a "field"`);
+      else if (typeof column.field === 'string' && column.field.includes('-')) problems.push(`column "${column.field}": no "-" in field names (the sort dialog splits on it); use snake_case`);
+      if (not(column?.header, 'string')) problems.push(`column ${i + 1} needs a "header"`);
     });
   }
   return problems;
 }
 
-/** [start, end] offsets of each <form>…</form> in `text`, with its start tag's attributes. */
+/** The offsets of each <form>…</form> in `text`, with its start tag's attributes. */
 function forms(text) {
+  const marks = [...startTags(text, /<(form)(?=[\s/>])/gi)];
+  for (const m of text.matchAll(/<\/form\s*>/gi)) marks.push({index: m.index, close: true});
   const found = [];
   const open = [];
-  for (const m of text.matchAll(/<form\b([^>]*)>|<\/form\s*>/gi)) {
-    if (m[0][1] !== '/') open.push({start: m.index, attributes: m[1]});
-    else if (open.length) found.push({...open.pop(), end: m.index});
+  for (const mark of marks.sort((a, b) => a.index - b.index)) {
+    if (!mark.close) open.push(mark);
+    else if (open.length) {
+      const {index, line, attributes, spread} = open.pop();
+      found.push({start: index, line, attributes, spread, end: mark.index});
+    }
   }
   return found;
 }
 
+/** {problems, notes}: what's wrong in a file, and what can't be known from the file alone. */
 function checkFile(file) {
   const problems = [];
+  const notes = [];
   const text = withoutCodeAndComments(fs.readFileSync(file, 'utf8'), /\.(md|markdown)$/.test(file));
   const relative = path.relative(root, file);
   const where = (line) => `${relative.startsWith('..') ? path.resolve(file) : relative}:${line}`;
-  const tags = [...gcdsTags(text)];
-  for (const {tag, line, attributes, spread} of tags) {
+  const isReact = /\.(jsx?|tsx?|mdx|mjs|cjs)$/.test(file);
+  const tags = [...startTags(text, HTML_TAG)].map((t) => ({...t, tag: t.name, react: false}));
+  const wrappers = [...startTags(text, REACT_TAG)];
+  if (isReact) tags.push(...wrappers.map((t) => ({...t, tag: kebab(t.name), react: true})));
+  else if (wrappers.length) notes.push(`${where(wrappers[0].line)}  <${wrappers[0].name}> and other Gcds… components aren't checked in this kind of file`);
+  const next = isReact && packageDir('next') !== undefined;
+
+  for (const {tag, name: shown, react, line, attributes, spread} of tags) {
     const at = where(line);
     const component = findComponent(tag);
     if (!component) {
-      problems.push(`${at}  <${tag}> isn't a GCDS component (try: components)`);
+      problems.push(`${at}  <${shown}> isn't a GCDS component (try: components)`);
       continue;
     }
     const byAttribute = new Map(component.properties.filter((p) => p.attribute).map((p) => [p.attribute, p]));
-    for (const {name, value} of attributes) {
-      if (GLOBAL_ATTRIBUTE.test(name)) continue;
-      const property = byAttribute.get(name);
+    const byProperty = new Map(component.properties.map((p) => [p.name, p]));
+    const events = component.events.map((e) => `on${e.name[0].toUpperCase()}${e.name.slice(1)}`);
+    const label = (p) => (react ? p.name : p.attribute);
+    const values = new Map(); // by property name, for checks that need several
+    for (const {name, value: written} of attributes) {
+      const property = (react && byProperty.get(name)) || byAttribute.get(name);
       if (!property) {
-        const camel = component.properties.find((p) => p.name === name);
+        if (GLOBAL_ATTRIBUTE.test(name) || (isReact && REACT_ATTRIBUTE.test(name))) continue;
+        if (react) {
+          if (!events.includes(name)) problems.push(`${at}  <${shown} ${name}>: no such ${/^onGcds/.test(name) ? 'event' : 'prop'} (try: props ${shown})`);
+          continue;
+        }
+        const camel = byProperty.get(name);
         problems.push(
           camel?.attribute
             ? `${at}  <${tag} ${name}>: attributes are kebab-case; write ${camel.attribute}`
@@ -338,52 +475,80 @@ function checkFile(file) {
         );
         continue;
       }
+      const value = typeof written === 'object' ? expressionValue(written.expression, text) : written;
+      const expression = typeof written === 'object';
+      values.set(property.name, value);
       const allowed = allowedValues(property);
+      const shaped = /object|\[\]/.test(typeOf(property));
+      if (expression && value === UNKNOWN && (allowed || (shaped && property.name !== 'validator'))) {
+        notes.push(`${at}  <${shown} ${name}>: its value isn't in this file`);
+        continue;
+      }
       if (allowed && typeof value === 'string' && !allowed.includes(value)) {
-        problems.push(`${at}  <${tag} ${name}="${value}">: must be one of ${allowed.map((v) => `"${v}"`).join(', ')}`);
+        problems.push(`${at}  <${shown} ${name}="${value}">: must be one of ${allowed.map((v) => `"${v}"`).join(', ')}`);
       }
       if (value === 'false' && property.type === 'boolean' && property.defaultValue !== 'true') {
-        problems.push(`${at}  <${tag} ${name}="false">: already false by default; leave the attribute out`);
+        problems.push(`${at}  <${shown} ${name}="false">: already false by default; leave ${react ? 'it' : 'the attribute'} out`);
       }
-      if (typeof value === 'string') {
-        for (const problem of jsonProblems(tag, name, property, value)) problems.push(`${at}  <${tag} ${name}>: ${problem}`);
+      if (!shaped || property.name === 'validator') continue;
+      // An element in JSX takes a JSON string; the React components take the array or object itself.
+      if (typeof value === 'string') for (const problem of jsonProblems(tag, name, property, value)) problems.push(`${at}  <${shown} ${name}>: ${problem}`);
+      else if (react) for (const problem of shapeProblems(tag, property.name, property, value)) problems.push(`${at}  <${shown} ${name}>: ${problem}`);
+    }
+    const missing = component.properties.filter((p) => p.required && p.attribute && !values.has(p.name));
+    for (const p of missing) {
+      if (spread) notes.push(`${at}  <${shown}>: required ${label(p)} isn't written out; check that the spread supplies it`);
+      else problems.push(`${at}  <${shown}> is missing required ${label(p)}`);
+    }
+    if (react && tag === 'gcds-table' && Array.isArray(values.get('columns'))) {
+      const custom = values.get('columns').filter((c) => c !== UNKNOWN && c && 'renderCell' in c);
+      for (const c of custom) {
+        if (c.slotted !== true && c.slotted !== UNKNOWN) problems.push(`${at}  <${shown} columns>: column "${String(c.field)}" has renderCell but not slotted: true, so its cells are empty`);
+      }
+      const data = values.get('data');
+      if (custom.length && Array.isArray(data) && data.some((row) => row !== UNKNOWN && row && 'id' in row)) {
+        problems.push(`${at}  <${shown} data>: rows with an "id" key leave renderCell cells empty; name it something else`);
       }
     }
-    if (!spread) {
-      const given = new Set(attributes.map((a) => a.name));
-      for (const p of component.properties.filter((p) => p.required && p.attribute && !given.has(p.attribute))) {
-        problems.push(`${at}  <${tag}> is missing required ${p.attribute}`);
-      }
+    if (react && next && tag === 'gcds-notice' && !spread && !attributes.some((a) => a.name === 'notice-role')) {
+      notes.push(`${at}  <${shown}> can stay empty when the server renders it; see the skill's references/react.md`);
     }
   }
   // Form structure, for the forms this file holds whole (a form split across several template files isn't seen). The
   // components find their form with closest('form').
-  {
-    const ranges = forms(text);
-    const inForm = (index) => ranges.some((r) => r.start < index && index < r.end);
-    const lineOf = (index) => text.slice(0, index).split('\n').length;
-    for (const {tag, index, line, attributes} of tags) {
-      const type = attributes.find((a) => a.name === 'type')?.value;
-      const needsForm =
-        tag === 'gcds-error-summary'
-          ? 'it only lists errors from fields in its own <form>'
-          : tag === 'gcds-input'
-            ? 'Enter in it throws an error outside a <form>'
-            : tag === 'gcds-button' && (type === 'submit' || type === 'reset')
-              ? `a ${type} button acts on its own <form>`
-              : undefined;
-      if (needsForm && !inForm(index)) problems.push(`${where(line)}  <${tag}> isn't inside a <form>: ${needsForm}`);
+  const ranges = forms(text);
+  const inForm = (index) => ranges.some((r) => r.start < index && index < r.end);
+  for (const {tag, name, react, index, line, attributes} of tags) {
+    const type = attributes.find((a) => a.name === 'type')?.value;
+    const needsForm =
+      tag === 'gcds-error-summary'
+        ? 'it only lists errors from fields in its own <form>'
+        : tag === 'gcds-input'
+          ? 'Enter in it throws an error outside a <form>'
+          : tag === 'gcds-button' && (type === 'submit' || type === 'reset')
+            ? `a ${type} button acts on its own <form>`
+            : undefined;
+    if (!needsForm || inForm(index)) continue;
+    // A React component often holds one part of a form that its parent draws.
+    if (react) notes.push(`${where(line)}  <${name}> isn't inside a <form> in this file; check that its parent has one: ${needsForm}`);
+    else problems.push(`${where(line)}  <${name}> isn't inside a <form>: ${needsForm}`);
+  }
+  const fieldTags = new Set(components().filter((c) => c.formAssociated).map((c) => c.tag));
+  for (const form of ranges) {
+    const fields = tags.filter((t) => fieldTags.has(t.tag) && form.start < t.index && t.index < form.end);
+    if (fields.length && !form.spread && !form.attributes.some((a) => a.name.toLowerCase() === 'novalidate')) {
+      problems.push(`${where(form.line)}  <form> with GCDS fields needs noValidate (novalidate in HTML): the browser's validation would run before GCDS's and the error summary`);
     }
-    const fieldTags = new Set(components().filter((c) => c.formAssociated).map((c) => c.tag));
-    for (const form of ranges) {
-      const hasFields = tags.some((t) => fieldTags.has(t.tag) && form.start < t.index && t.index < form.end);
-      if (hasFields && !/\bnovalidate\b/i.test(form.attributes)) {
-        problems.push(`${where(lineOf(form.start))}  <form> with GCDS fields needs noValidate (novalidate in HTML): the browser's validation would run before GCDS's and the error summary`);
-      }
+    const wrapped = fields.filter((t) => t.react);
+    const unnamed = wrapped.filter((t) => ['gcds-input', 'gcds-textarea', 'gcds-file-uploader'].includes(t.tag) && !t.attributes.some((a) => a.name === 'ref'));
+    if (unnamed.length) notes.push(`${where(unnamed[0].line)}  <${unnamed[0].name}>: its value isn't in FormData unless a ref sets the name attribute; see the skill's references/react.md`);
+    if (next && wrapped.some((t) => t.attributes.some((a) => a.name === 'required'))) {
+      notes.push(`${where(form.line)}  <form>: required checks can be lost when the server renders it; see the skill's references/react.md`);
     }
   }
   const lineNumber = (problem) => Number(problem.match(/:(\d+) {2}/)?.[1] ?? 0);
-  return problems.sort((a, b) => lineNumber(a) - lineNumber(b));
+  const sorted = (list) => list.sort((a, b) => lineNumber(a) - lineNumber(b));
+  return {problems: sorted(problems), notes: sorted(notes)};
 }
 
 // ---- Commands
@@ -391,14 +556,14 @@ function checkFile(file) {
 switch (command) {
   case 'version': {
     for (const name of ['@gcds-core/components', '@gcds-core/components-react', '@gcds-core/components-angular', '@gcds-core/components-vue', '@gcds-core/css-shortcuts', '@gcds-core/fonts', '@gcds-core/tokens']) {
-      const dir = packageDir(name);
-      const version = dir && JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
-      console.log(`${name.padEnd(30)} ${version ?? '(not installed)'}`);
+      console.log(`${name.padEnd(30)} ${packageVersion(name) ?? '(not installed)'}`);
     }
     const deprecated = ['components', 'components-react', 'components-angular', 'components-vue', 'components-react-ssr', 'tokens', 'utility', 'fonts'];
     for (const old of deprecated.map((name) => `@cdssnc/gcds-${name}`)) {
       if (packageDir(old)) console.log(`${old}: deprecated; replace it with its @gcds-core/* package (react-ssr: removed, no replacement)`);
     }
+    const drift = driftWarning();
+    if (drift) console.log(drift);
     break;
   }
 
@@ -410,18 +575,19 @@ switch (command) {
 
   case 'props': {
     if (!filter) fail('props <tag>, for example: props gcds-notice');
-    const tag = filter.startsWith('gcds-') ? filter : `gcds-${filter.replace(/^Gcds/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}`;
+    const tag = filter.startsWith('gcds-') ? filter : `gcds-${kebab(filter.replace(/^Gcds/, ''))}`;
     const c = findComponent(tag) ?? fail(`No component ${filter}. Try: components`);
-    console.log(`<${c.tag}>\n${c.description}\n\nAttributes`);
+    const react = /^Gcds/.test(filter); // asked for by its React name: list props as React takes them
+    console.log(`<${react ? filter : c.tag}>\n${c.description}\n\n${react ? 'Props' : 'Attributes'}`);
     for (const p of c.properties) {
-      const notes = [p.required && 'required', !p.attribute && `property only (${p.name}), set it from a script`, p.reflect && 'reflected'].filter(Boolean);
-      console.log(`  ${(p.attribute ?? `.${p.name}`).padEnd(26)} ${typeOf(p)}${p.defaultValue ? `  = ${p.defaultValue}` : ''}${notes.length ? `  [${notes.join(', ')}]` : ''}`);
+      const notes = [p.required && 'required', !react && !p.attribute && `property only (${p.name}), set it from a script`, p.reflect && 'reflected'].filter(Boolean);
+      console.log(`  ${(react ? p.name : (p.attribute ?? `.${p.name}`)).padEnd(26)} ${typeOf(p)}${p.defaultValue ? `  = ${p.defaultValue}` : ''}${notes.length ? `  [${notes.join(', ')}]` : ''}`);
       if (p.docs?.text) console.log(`  ${''.padEnd(26)} ${p.docs.text.replace(/\s+/g, ' ')}`);
     }
     if (c.slots.length) console.log(`\nSlots\n${c.slots.map((s) => `  ${s}`).join('\n')}`);
     if (c.events.length) {
-      console.log('\nEvents (element.addEventListener(name, …); they bubble and cross shadow roots)');
-      for (const e of c.events) console.log(`  ${e.name.padEnd(26)} detail: ${e.complexType?.resolved ?? 'void'}  ${e.docs?.text ?? ''}`);
+      console.log(react ? '\nEvents' : '\nEvents (element.addEventListener(name, …); they bubble and cross shadow roots)');
+      for (const e of c.events) console.log(`  ${(react ? `on${e.name[0].toUpperCase()}${e.name.slice(1)}` : e.name).padEnd(26)} detail: ${e.complexType?.resolved ?? 'void'}  ${e.docs?.text ?? ''}`);
     }
     if (c.methods.length) console.log(`\nMethods\n${c.methods.map((m) => `  ${m.name}${m.complexType?.signature ?? '()'}  ${m.docs?.text ?? ''}`).join('\n')}`);
     const own = [...tokens()].filter(([name]) => name.startsWith(`--${c.tag}-`));
@@ -459,8 +625,11 @@ switch (command) {
 
   case 'check': {
     if (!args.length) fail('check <file>..., for example: check index.html templates/form.html');
-    const problems = args.flatMap((file) => (fs.existsSync(file) ? checkFile(file) : [`${file}: no such file`]));
+    const results = args.map((file) => (fs.existsSync(file) ? checkFile(file) : {problems: [`${file}: no such file`], notes: []}));
+    const problems = results.flatMap((result) => result.problems);
+    const notes = results.flatMap((result) => result.notes);
     console.log(problems.length ? problems.join('\n') : `No problems in ${args.length} file${args.length > 1 ? 's' : ''}.`);
+    if (notes.length) console.log(`\nNot settled by the file${args.length > 1 ? 's' : ''}, check by hand:\n${notes.join('\n')}`);
     process.exit(problems.length ? 1 : 0);
   }
 
