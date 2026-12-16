@@ -705,7 +705,8 @@ def n_for_props(p, delta, alpha, power):
     return math.ceil((za * math.sqrt(2 * pb * (1 - pb)) + zb * math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2 / delta ** 2)
 
 
-def sd_from_pilot(a) -> tuple[float, int, str]:
+def sd_from_pilot(a) -> tuple[float, int, int, str]:
+    """The pilot's SD, its degrees of freedom, the units it came from, and a label."""
     d = Data(load(a.file), a.col, a.by, a.a, a.b, a.pair, a.log)
     if a.by and a.pair:
         ma, mb = d.unit_means(a.a), d.unit_means(a.b)
@@ -713,14 +714,14 @@ def sd_from_pilot(a) -> tuple[float, int, str]:
         diffs = np.array([mb[k] - ma[k] for k in keys])
         if len(diffs) < 3:
             sys.exit("pilot: fewer than 3 paired units")
-        return float(diffs.std(ddof=1)), len(diffs), f"SD of paired differences{' of logs' if a.log else ''}"
+        return float(diffs.std(ddof=1)), len(diffs) - 1, len(diffs), f"SD of paired differences{' of logs' if a.log else ''}"
     if a.by:
         xa = np.array(list(d.unit_means(a.a).values()))
         xb = np.array(list(d.unit_means(a.b).values()))
         sp = math.sqrt(((len(xa) - 1) * xa.var(ddof=1) + (len(xb) - 1) * xb.var(ddof=1)) / (len(xa) + len(xb) - 2))
-        return sp, len(xa) + len(xb) - 1, f"pooled SD{' of logs' if a.log else ''} over {len(xa)} + {len(xb)} units"
+        return sp, len(xa) + len(xb) - 2, len(xa) + len(xb), f"pooled SD{' of logs' if a.log else ''} over {len(xa)} + {len(xb)} units"
     x = np.array(list(d.unit_means("all").values()))
-    return float(x.std(ddof=1)), len(x), f"SD{' of logs' if a.log else ''} over {len(x)} units"
+    return float(x.std(ddof=1)), len(x) - 1, len(x), f"SD{' of logs' if a.log else ''} over {len(x)} units"
 
 
 def cmd_size(a: argparse.Namespace) -> int:
@@ -746,11 +747,11 @@ def cmd_size(a: argparse.Namespace) -> int:
             print(f"proportions, baseline {a.p:g}, {a.n} items per arm: smallest reliably detected change ≈ ±{hi:.3g}")
         return 0
     if a.sd is not None:
-        sd, dof, src = a.sd, None, "given SD"
+        sd, dof, units, src = a.sd, None, None, "given SD"
     elif a.file:
         if not a.col:
             sys.exit("size FILE needs --col")
-        sd, dof, src = sd_from_pilot(a)
+        sd, dof, units, src = sd_from_pilot(a)
         a.paired = a.paired or bool(a.pair)
     else:
         sys.exit("give --sd, --p, or a pilot FILE with --col")
@@ -759,7 +760,7 @@ def cmd_size(a: argparse.Namespace) -> int:
     unit = "pairs" if a.paired else "units per arm"
     goal = "show equivalence within ±delta (TOST)" if a.equiv else "detect a change of delta"
     delta = math.log(1 + a.delta) if (a.log and a.delta is not None) else a.delta
-    print(f"{src}: {sd:.4g}" + (f"   {int(a.ucl * 100)}% upper limit: {sd_ucl:.4g} (from {dof + 1} pilot units)"
+    print(f"{src}: {sd:.4g}" + (f"   {int(a.ucl * 100)}% upper limit: {sd_ucl:.4g} (from {units} pilot units)"
                                  if sd_ucl else ""))
     plan_sd = sd_ucl or sd
     if a.delta is not None:

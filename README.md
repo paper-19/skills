@@ -18,6 +18,13 @@ Skill descriptions should be max 1k characters, skills should be relatively agno
 
 `evals/<skill>/` holds test scenarios for a skill: prompts, data and what a good answer must do. Run each prompt in a fresh context with and without the skill and compare. They live outside `skills/` so the answers aren't copied along with the skill.
 
+`evals/run.py <skill>` does that with `claude plugin eval`: each run gets a clean folder holding only the scenario's
+data, and a judge model scores each `expect` item. It calls models, which counts against your Claude plan's limits, or is
+billed if you use an API key; start with `--dry-run`, then
+one scenario (`--case ID --runs 1`). Results go to `evals/results/` (not committed). Shell commands in a run have no
+network access, so scenarios that need the web (`idea-generation`, `prior-work-check`) need web tools granted, or
+won't be a fair test.
+
 ## Use
 
 Copy a skill folder into your agent's skills directory.

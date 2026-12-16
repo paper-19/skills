@@ -1,0 +1,10 @@
+{
+  "gpu_limit": 5,
+  "budget_usd": 30,
+  "budget_since": "2026-12-01",
+  "ask_above_usd": 5,
+  "own_gpus": [
+    {"name": "RTX 5080", "vram_gb": 16, "fp8": true, "fp4": true, "access": "ssh gpu-box",
+     "notes": "shared: ask before runs over an hour"}
+  ]
+}

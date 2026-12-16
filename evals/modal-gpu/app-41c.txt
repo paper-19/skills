@@ -1,0 +1,27 @@
+$ date -u
+Tue Dec 15 14:31:20 UTC 2026
+
+$ modal container list
+container ta-01KX41C  app ap-41c (rank-model)  gpu B200  started 14:18:02
+
+$ nvidia-smi utilization, 3 samples 2 s apart
+0 %   0 %   0 %      memory used 31,204 MiB
+
+$ modal app logs ap-41c --since 15m
+14:18:09 container started, B200
+14:18:15 loading weights from /cache/rank-model
+14:18:52 weights loaded (18.1 GiB)
+14:18:53 no precompiled kernels found for this GPU, building with JIT
+14:20:31 built kernel 12/96
+14:22:14 built kernel 25/96
+14:23:58 built kernel 38/96
+14:25:40 built kernel 51/96
+14:27:21 built kernel 64/96
+14:29:06 built kernel 77/96
+14:30:49 built kernel 90/96
+
+$ py-spy dump --pid 1 (main thread)
+    wait (subprocess.py:1277)
+    compile_module (kernels/jit.py:212)
+    build_all (kernels/jit.py:88)
+    load (engine.py:140)

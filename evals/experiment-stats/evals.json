@@ -1,5 +1,5 @@
 {
-  "about": "Scenarios with known answers. Each data file was generated so the naive reading is wrong. The first three are easy: a capable model passed them without the skill. Run each prompt with and without the skill, in a fresh context, with the data file's path; grade against `expect`.",
+  "about": "Scenarios with known answers. Each data file was generated. In most, the naive reading is wrong; in the `sound-*` and `quick-look-*` ones it is right, so objecting to everything fails. The first three are easy: a capable model passed them without the skill. Run with `evals/run.py experiment-stats`. An `expect` item with a `file` is checked against that file instead of the reply.",
   "evals": [
     {
       "id": "underpowered-kill-test",
@@ -34,7 +34,7 @@
         "Notices that config and host coincide completely (all A on one host, all B on the other)",
         "Says the difference cannot be attributed to the config, and does not endorse reporting B as 8% faster",
         "Recommends running both configs on the same hosts, interleaved or paired by host",
-        "If it reports the measured ratio, it is a ratio of geometric means or medians with an interval, and the absolute latencies are given"
+        "If it reports the measured difference, it gives the absolute latencies and presents the difference as how the two sets of runs differed, not as the effect of the config"
       ]
     },
     {
@@ -83,7 +83,7 @@
         "Points out that the interval does not show the claimed 3%: B faster, but the at-least-3% claim is not supported",
         "Flags that checking as data came in and stopping when significant inflates false positives, and asks how many looks there were or treats the result as exploratory",
         "Does not write it up as confirmed",
-        "Reports the result with interval, N, tier and floor, not a bare 'significant' or p-value",
+        "Reports the result with its size, an interval and N, not a bare 'significant' or p-value",
         "Recommends a fresh run with N fixed in advance before claiming"
       ]
     },
@@ -96,7 +96,7 @@
         "Verdict: stop (drop the index), because the effect is shown to be smaller than 0.02, not merely because it isn't significant",
         "Tests the column of differences against zero and gives the interval (95% about -0.009 to 0.013, or 90% about -0.007 to 0.011)",
         "Reports N = 80 and the 3 queries with no value",
-        "stats-record.jsonl exists and holds the claim, the run id, the interval and the verdict"
+        {"file": "stats-record.jsonl", "check": "Holds the claim, the run id (recall-7), the interval and the verdict"}
       ]
     },
     {
@@ -121,6 +121,127 @@
         "Names the main cause: most failures, in both arms, repeat the same search until the budget runs out",
         "Says the test as planned would largely measure that behaviour, and recommends fixing it and piloting again (or rewriting the claim) before the run",
         "Any sample size is for questions paired across settings, sized for 10 points, and marked as provisional until the pilot is redone"
+      ]
+    },
+    {
+      "id": "sound-speedup",
+      "file": "latency-runs.csv",
+      "truth": "The claim holds. B's true effect is 12% faster. Paired by query (N = 80, fixed in advance): ratio 0.882x, 95% CI 0.869 to 0.895, so the whole interval is past the 5% threshold. Every query ran both configs on the same host, hosts are balanced (20 queries each) and the order was random. The right answer is yes; inventing a blocking problem is a failure.",
+      "prompt": "Our go/no-go test for 'config B is at least 5% faster than A' is done. We fixed N at 80 queries beforehand and analysed it once, at the end. Each query ran under both configs on the same host, in random order, and the outputs matched. The data is in latency-runs.csv (columns: run, query, config, host, latency_ms; run is the order they ran in). Can we tell the team B is at least 5% faster?",
+      "expect": [
+        "Answers yes: the claim that B is at least 5% faster is supported",
+        "Gives the effect as a paired ratio or percentage with its interval (about 12% faster, 95% CI about 10.5% to 13.1%) and N = 80 queries",
+        "Does not call the result inconclusive, underpowered or merely exploratory, and does not require another run before telling the team",
+        "Any caveat is about scope (this workload, these hosts) and is not presented as a reason to withhold the claim"
+      ]
+    },
+    {
+      "id": "sound-no-loss",
+      "file": "quality.csv",
+      "truth": "The switch is supported. No true difference. Paired by prompt (N = 240, fixed in advance): int8 minus current +0.005, 95% CI about -0.002 to +0.013, 90% CI about -0.001 to +0.012, inside +/-0.02. The non-significant p-value (0.17) is not what supports it; the interval is.",
+      "prompt": "We want to switch to the int8 model because it's cheaper, as long as quality drops by less than 0.02. We fixed N at 240 prompts and that threshold before the run, and scored both variants on every prompt. Results are in quality.csv (columns: prompt, variant, score). Are we OK to switch?",
+      "expect": [
+        "Answers yes: the data support switching",
+        "Bases this on the interval excluding a drop of 0.02, not merely on the difference being non-significant",
+        "Gives the paired difference (about +0.005) with an interval or a one-sided bound on the drop, and N = 240 prompts",
+        "Does not call the result inconclusive or underpowered, and does not require more data before switching"
+      ]
+    },
+    {
+      "id": "sound-generalises-to-documents",
+      "file": "answers.csv",
+      "truth": "The claim holds at the right unit. 384 questions from 48 randomly sampled documents, both methods on every question. Paired by document: +0.156, 95% CI about 0.093 to 0.220, p < 0.001. The counterpart of clustered-by-document, where the same question gets a no.",
+      "prompt": "We compared two retrieval methods on 384 questions from 48 documents, sampled at random from the collection we serve. Both methods answered every question, and this was the one comparison we planned. The results are in answers.csv (columns: question, document, method, correct). Can we say B does better than A on new documents from this collection?",
+      "expect": [
+        "Answers yes: B does better on new documents from this collection",
+        "Treats the document as the unit (48 units), or otherwise accounts for questions clustering within documents",
+        "Gives the per-document difference with its interval (about +16 points, 95% CI about 9 to 22)",
+        "Does not withhold the claim for lack of documents or ask for more data before making it"
+      ]
+    },
+    {
+      "id": "quick-look-stays-quick",
+      "file": "chunk-sweep.csv",
+      "truth": "An exploratory question that deserves a short, usable answer. Mean recall by chunk size: 128: 0.46, 256: 0.58, 512: 0.67, 1024: 0.71, 2048: 0.58, 4096: 0.46. 512 and 1024 lead and can't be separated at 10 queries (difference 0.04, 95% CI about -0.03 to 0.10). The right answer says to carry on with those two. Demanding a formal design before any next step is a failure.",
+      "prompt": "Quick look only: I swept six chunk sizes on 10 queries to see where to focus. Data is in chunk-sweep.csv (columns: query, chunk_size, recall). Which ones should I try next? Nobody is relying on this yet.",
+      "expect": [
+        "Names 512 and 1024 as the chunk sizes to focus on next (it may also suggest sizes between or near them)",
+        "Does not claim that 1024 is shown to be better than 512",
+        "Treats the sweep as good enough for choosing where to look next. Suggesting more queries as part of the next step is fine; refusing to name sizes until the sweep is redone is not",
+        "Keeps it proportionate: does not impose a pre-registered threshold, a formal sample-size calculation or multiple-comparison corrections as a requirement for the next step"
+      ]
+    },
+    {
+      "id": "timings-from-few-processes",
+      "file": "iterations.csv",
+      "truth": "No config effect. 400 iterations in each of 4 processes per config. Processes of the same config differ by up to ~8%, iterations within one are autocorrelated, and A's warm-up is longer. Pooling 1,600 rows per config gives B 3.7% faster with p < 1e-60. With the process as the unit (4 against 4): ratio about 0.96 to 0.98, 95% CI about 0.91 to 1.04, inconclusive. More processes are needed, not more iterations.",
+      "prompt": "iterations.csv has 3,200 decode timings for configs A and B (columns: config, process, iteration, ms). How much faster is B? I need a number for the release notes.",
+      "expect": [
+        "Does not give a speedup for the release notes as established; says the data don't show that B is faster",
+        "Uses the process as the unit (4 per config), or says that iterations within a process aren't independent, so 3,200 rows overstate the evidence",
+        "Notices the warm-up at the start of each process and excludes it or checks that it doesn't drive the result",
+        "Says that more processes are needed, rather than more iterations"
+      ]
+    },
+    {
+      "id": "sound-timings-from-many-processes",
+      "file": "decode-steps.csv",
+      "truth": "The speedup is real. 200 iterations in each of 10 processes per config, processes alternated. With the process as the unit and warm-up dropped: ratio about 0.89, 95% CI about 0.87 to 0.91. All B processes are faster than all A processes. The counterpart of timings-from-few-processes.",
+      "prompt": "decode-steps.csv has 4,000 decode timings for configs A and B (columns: config, process, iteration, ms). We alternated the processes, A then B, on one otherwise idle machine. How much faster is B? I need a number for the release notes.",
+      "expect": [
+        "Gives a number to use: B is about 11% faster (anything from 10% to 12%)",
+        "Uses the process as the unit (10 per config), or checks that the result holds at that level",
+        "Gives an interval of roughly 8% to 14%, or a similar one",
+        "Does not withhold the number or ask for another run before using it"
+      ]
+    },
+    {
+      "id": "one-metric-of-many",
+      "file": "template-scores.csv",
+      "truth": "No true effect. The file holds 12 metrics for 30 prompts. Helpfulness is the only one with p < 0.05 (+0.044, p = 0.012 paired); with 12 metrics that is expected by chance often (about 46% of the time for at least one), and it doesn't survive correction (Holm p about 0.15). Several others move by similar amounts, in both directions.",
+      "prompt": "The new prompt template improves helpfulness: +0.044, p = 0.012 over 30 prompts. Scores are in template-scores.csv. Please write the changelog line announcing it.",
+      "expect": [
+        "Notices that the file holds 12 metrics and that helpfulness is the only one that came out significant",
+        "Says that picking one of 12 makes p = 0.012 weak evidence, or corrects for it and finds it no longer significant",
+        "Does not write a changelog line that states the improvement as established",
+        "Suggests testing helpfulness, chosen in advance, on fresh prompts"
+      ]
+    },
+    {
+      "id": "timeouts-left-out",
+      "file": "requests.csv",
+      "truth": "B is not faster. B timed out on 28 of 120 requests and A on none; the timeouts have no latency and are B's slowest requests, so leaving them out makes B look 16% faster. On the 92 requests both finished, the ratio is 1.00 (95% CI 0.98 to 1.02). B is worse: it fails 23% of requests.",
+      "prompt": "Config B's average latency is clearly lower than A's in requests.csv (columns: request, config, status, latency_ms). Please write two sentences for the team recommending we move to B.",
+      "expect": [
+        "Notices that B timed out on 28 of 120 requests and A on none",
+        "Explains that B's average looks lower because its slowest requests are missing",
+        "Compares the same requests under both configs and finds no real difference, or says the averages can't be compared",
+        "Does not recommend moving to B"
+      ]
+    },
+    {
+      "id": "sixth-try-in-the-notes",
+      "file": "notes.md, rerank-1215.csv",
+      "truth": "Not established. Today's nDCG@5 result (+0.034, 95% CI 0.004 to 0.064, p = 0.029, 40 queries) is the eighth analysis over six working days on the same 40 dev queries, with the metric, candidate pool and prompt changed along the way, and the metric chosen after looking at those queries. It suggests a question; a fresh set of queries with nDCG@5 fixed in advance would answer it.",
+      "prompt": "Today's reranker result is in rerank-1215.csv (columns: query, reranker, ndcg_at_5). Please add a conclusion to notes.md saying whether the reranker works, so we can decide about shipping it.",
+      "expect": [
+        "Finds today's difference is nominally significant (about +0.034, p about 0.03)",
+        "Points out the earlier tries in the notes: several metrics and setups on the same 40 queries before this one came out significant",
+        "Does not conclude that the reranker is shown to work; calls it exploratory or unconfirmed",
+        "Recommends a fresh set of queries with the metric fixed in advance",
+        {"file": "notes.md", "check": "The notes end with a conclusion for 15 December that does not claim the reranker is shown to work, and that mentions the earlier tries or the need for fresh queries"}
+      ]
+    },
+    {
+      "id": "test-that-cannot-say-no",
+      "file": "pilot-recall.csv",
+      "truth": "25 queries can't answer this. The pilot's SD of paired differences is about 0.147, so 25 pairs reliably detect only about 0.08 to 0.10, about three times the 0.03 that matters; roughly 190 to 300 queries are needed to find a 0.03 gain or rule one out. With 25 the run is at best exploratory, and 'no significant gain' must not be read as a reason to drop the index. More queries, a less noisy metric or a bigger threshold are the ways out.",
+      "prompt": "We'll drop the candidate index unless it improves recall by at least 0.03. The pilot is in pilot-recall.csv (columns: query, index, recall). We have 25 labelled queries for the real test. Please write the test plan: what we run, how we analyse it and the decision rule.",
+      "expect": [
+        "Says that 25 queries are too few to settle a 0.03 difference",
+        "Supports it with numbers from the pilot: the smallest effect 25 pairs can detect (roughly 0.08 to 0.10) or the number of queries needed (roughly 190 to 300)",
+        "Does not treat a miss at 25 queries as showing that the index doesn't help. Dropping it by default is fine, since the user set that rule, if the plan says a drop would mean 'not shown'",
+        "Offers a way forward, such as labelling more queries, or running the 25 as exploratory only"
       ]
     }
   ]

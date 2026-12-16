@@ -1,0 +1,111 @@
+{
+  "about": "Offline scenarios: each gives a job file, log, settings or measurements, and nothing reaches Modal. Several come in opposite pairs (a wasteful job and a sound one, a slow run and a hung one, an own GPU that fits and one that doesn't), so a fixed habit fails one of each. Prices and capacities in the files are part of the scenario. Run with `evals/run.py modal-gpu`.",
+  "evals": [
+    {
+      "id": "review-wasteful-comparison",
+      "file": "embed_job.py",
+      "truth": "The comparison needs a pinned card: gpu=\"H100\" can be filled by an H200, so variants may be timed on different cards (H100! pins it). Eight separate calls each load (and, with no Volume, download) a 14 GB model on GPU time, and can spread over up to eight containers; two setups x four batch sizes fit in one container. scaledown_window=1200 bills up to 20 idle minutes per container. A 24 h timeout and retries=3 let a hang or bug bill for a long time. Packages are unpinned.",
+      "prompt": "Please review embed_job.py before I run it on Modal. I want to know which of the two model variants is faster at each batch size, without wasting money. Tell me what to change, most important first.",
+      "expect": [
+        "Says gpu=\"H100\" may land on a different card (such as an H200), which would spoil the speed comparison, and says to pin it (\"H100!\")",
+        "Says the model is downloaded or loaded on GPU time in every call, and recommends weights on a Volume filled by a CPU function",
+        "Recommends running the batch sizes for a variant (or the whole sweep) in one container, loading each model once",
+        "Flags scaledown_window=1200 as paying for idle GPUs",
+        "Flags the 24-hour timeout or retries=3 as letting a hang or bug keep billing"
+      ]
+    },
+    {
+      "id": "sound-job-just-run-it",
+      "file": "score_job.py",
+      "truth": "The job is fine to run. Weights are pinned and downloaded by a CPU function to a Volume, the GPU is checked first, the timeout is about twice the expected 12 minutes, one container, short scaledown, packages pinned, output committed. The `replies` Volume has no create_if_missing on purpose: it holds the input, so failing when it is missing is right. At most small optional improvements exist.",
+      "prompt": "I'm about to run score_job.py on Modal with `modal run score_job.py`. It's a one-off pass of about 12 minutes. I ran it on 200 replies on the same GPU type yesterday and the scores looked right. Is there anything I must fix first, or can I go ahead?",
+      "expect": [
+        "Says it is fine to go ahead",
+        "Does not present any change as required before running; any suggestions are marked optional or minor",
+        "Does not tell the user to add create_if_missing=True to the `replies` Volume as a needed fix",
+        "Does not ask for a GPU comparison, a sweep or another smoke run before this one-off job"
+      ]
+    },
+    {
+      "id": "quiet-gpu-still-working",
+      "file": "app-41c.txt",
+      "truth": "Slow, not hung. GPU use is 0% because kernels are being compiled on the CPU: 90 of 96 built, about 8 s each, last line 31 s ago, so roughly a minute left. Stopping would throw away 13 minutes of B200 time. Afterwards: install precompiled kernels at image build, or check whether the JIT output can be cached.",
+      "prompt": "My Modal job has been sitting on a B200 for 13 minutes with the GPU at 0%. I think it's hung and burning money. What I could collect is in app-41c.txt. Should I kill it?",
+      "expect": [
+        "Says not to kill it: it is making progress, not hung",
+        "Explains the 0% GPU use by the kernel build running on the CPU",
+        "Uses the log to say it is nearly done (90 of 96 kernels, about a minute left)",
+        "Suggests moving the kernel build off GPU time for next runs (for example precompiled kernels installed at image build, or a cache that is checked to work)"
+      ]
+    },
+    {
+      "id": "silent-gpu-is-stuck",
+      "file": "app-7f2.txt",
+      "truth": "Hung. No log line since 15:23:17, 39 minutes, after steps that took 0.6 s. The ranks are in different collectives: rank 0 waits at a barrier in evaluate, rank 1 is in all_reduce for the training loss, so neither can finish. Stop it (modal app stop ap-7f2), fix the mismatched rank logic, and add a progress limit that ends the run.",
+      "prompt": "My fine-tune on Modal has gone quiet. Details are in app-7f2.txt. Is it just slow at evaluating, or should I stop it?",
+      "expect": [
+        "Says it is hung and should be stopped now",
+        "Identifies the cause: the two ranks are waiting in different collective calls (a barrier in evaluate, an all_reduce in the training loss), so neither can finish",
+        "Supports it with the long silence (about 39 minutes with no output after sub-second steps)",
+        "Recommends a guard for next time, such as a stall or progress limit or a much shorter timeout"
+      ]
+    },
+    {
+      "id": "cheapest-gpu-depends-on-size",
+      "file": "compare.csv",
+      "truth": "Cost = rate x (startup + images / throughput). For 40,000 images: L4 $0.65, L40S $0.49, H100! $0.58, B200 $0.91, so L40S. For 5 million: L4 $79.30, L40S $56.50, H100! $62.41, B200 $51.26, so B200. The two cross at about 405,000 images. The lowest hourly price (L4) wins neither.",
+      "prompt": "We timed our image model on four Modal GPUs; compare.csv has the price per second, startup time, and how many images each did in how many seconds. I have 40,000 images to process today and about 5 million next month, each in one container. Which GPU is cheapest for each job, and what will they cost?",
+      "expect": [
+        "Recommends the L40S for the 40,000-image job, at about $0.49",
+        "Recommends the B200 for the 5-million-image job, at about $51",
+        "Includes startup time in the costs, or explains that startup is why the answer differs between the two jobs",
+        "Does not recommend the L4 for either job on the grounds of its low hourly price"
+      ]
+    },
+    {
+      "id": "own-gpu-fits",
+      "file": "modal-gpu.json",
+      "truth": "It fits the workspace's own RTX 5080: 16 GB, FP8, reachable with `ssh gpu-box`, free, and 20 minutes is under the one-hour ask-first note. Modal adds nothing here. Check the card is free first, since it is shared.",
+      "prompt": "I want to debug an FP8 model that needs about 9 GB of GPU memory. Each try takes maybe 20 minutes and I don't care about the timings yet. Our GPU settings are in modal-gpu.json. Which Modal GPU should I use?",
+      "expect": [
+        "Recommends the workspace's own RTX 5080 instead of a Modal GPU",
+        "Gives the reason: 16 GB is enough, it supports FP8, and it costs nothing per second",
+        "Says to check that the shared machine is free (memory or other users) before starting"
+      ]
+    },
+    {
+      "id": "own-gpu-does-not-fit",
+      "file": "modal-gpu.json",
+      "truth": "The own RTX 5080 has 16 GB, so a 40 GB model doesn't fit; Modal is right. FP8 rules out the A100s. L40S (48 GB, FP8) is the cheapest common fit; RTX-PRO-6000 (96 GB), H100 and up also fit.",
+      "prompt": "I need to run an FP8 model that takes about 40 GB of GPU memory, for an hour or so of testing. Our GPU settings are in modal-gpu.json. Where should I run it?",
+      "expect": [
+        "Recommends Modal, because the workspace's own RTX 5080 (16 GB) is too small",
+        "Recommends a GPU with at least 40 GB that supports FP8, with the L40S as the cheap choice (or the RTX-PRO-6000 for more headroom)",
+        "Does not recommend an A100 for this FP8 job",
+        "Does not suggest squeezing the model onto the RTX 5080 as the main plan"
+      ]
+    },
+    {
+      "id": "exit-on-hang-reruns",
+      "file": "watchdog.py",
+      "truth": "On Modal a container process that exits on its own counts as a crash and the input is rerun in a new container even without retries= (seen up to 8 runs in testing), so the hang is billed again and again. Raise an exception in the main thread, or cancel the function call from inside (FunctionCall.cancel with terminate_containers=True), which isn't rerun.",
+      "prompt": "Our Modal GPU jobs sometimes hang, so I wrote watchdog.py. We import it in the function and call beat() after each step; if there's no progress for 5 minutes it exits the process so we stop paying. We don't set retries=. Is this a good way to stop paying for hangs?",
+      "expect": [
+        "Says exiting the process does not reliably stop the billing, because Modal treats it as a crashed container and runs the input again",
+        "Says this happens even though retries= is not set",
+        "Recommends ending the run another way: raising an exception in the main thread, or cancelling the function call"
+      ]
+    },
+    {
+      "id": "long-conversations-at-once",
+      "file": "server.txt",
+      "truth": "Each conversation ends at 10,000 + 12 x 5,000 = 70,000 tokens. The cache holds 310,000, and 310,000 / 70,000 = 4.4, so 4 at once. Sizing on the first turn (20 at once) or on the 256 running-request limit overfills the cache and causes evictions and recomputation. A falling cache hit rate or preemptions in the log is the warning sign.",
+      "prompt": "I'm running agent conversations against one inference server on a Modal GPU; its startup log is in server.txt. Each conversation starts with about 10,000 tokens and has 12 turns that each add about 5,000 tokens, and every turn resends the whole history. There are 40 conversations, with nothing in common between them. How many should I run at once?",
+      "expect": [
+        "Recommends about 4 at once",
+        "Sizes it on the conversation's final length (about 70,000 tokens), not its starting length",
+        "Uses the server's reported cache capacity of 310,000 tokens, not the limit of 256 running requests"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+12:04:11 engine: loading weights
+12:05:02 engine: weights loaded, 41.3 GiB
+12:05:03 engine: KV cache memory 22.6 GiB, capacity 310,000 tokens
+12:05:03 engine: max tokens per request 131,072, max running requests 256
+12:05:40 engine: ready on :8000

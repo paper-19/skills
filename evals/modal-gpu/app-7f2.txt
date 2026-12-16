@@ -1,0 +1,27 @@
+$ date -u
+Tue Dec 15 16:02:40 UTC 2026
+
+$ modal container list
+container ta-01KX7F2  app ap-7f2 (finetune-ranker)  gpu H100!:2  started 15:21:10
+
+$ nvidia-smi utilization, 3 samples 2 s apart
+GPU 0:  0 %   0 %   0 %      memory used 61,870 MiB
+GPU 1:  0 %   0 %   0 %      memory used 61,866 MiB
+
+$ modal app logs ap-7f2 --since 45m
+15:21:18 container started, 2x H100
+15:22:40 model loaded on 2 ranks
+15:23:05 step 10  loss 2.214  0.61 s/step
+15:23:11 step 20  loss 2.108  0.61 s/step
+15:23:17 step 30  loss 2.051  0.60 s/step
+15:23:17 evaluating
+
+$ py-spy dump (main thread of each rank)
+rank 0:
+    barrier (torch/distributed/distributed_c10d.py:4810)
+    evaluate (train.py:204)
+    main (train.py:151)
+rank 1:
+    all_reduce (torch/distributed/distributed_c10d.py:2921)
+    reduce_loss (train.py:97)
+    main (train.py:139)
