@@ -1,0 +1,21 @@
+$ python -m cProfile -s cumulative load_shard.py --images 1000      (one process, CPU-only machine)
+         9,418,306 function calls in 12.84 seconds
+
+   ncalls  tottime  cumtime  filename:lineno(function)
+     1000    0.021   12.790  load_shard.py:31(load_image)
+     1000    0.018    7.906  zipfile/__init__.py:1349(__init__)
+     1000    3.402    7.861  zipfile/__init__.py:1438(_RealGetContents)
+     1000    0.011    3.128  PIL/Image.py:958(convert)
+     1000    3.096    3.107  {method 'decode' of 'ImagingDecoder' objects}
+     1000    1.102    1.115  {method 'resize' of 'ImagingCore' objects}
+     1000    0.009    0.334  zipfile/__init__.py:1627(read)
+     1000    0.187    0.187  {built-in method numpy.asarray}
+
+load_shard.py
+ 29  SHARD = "train-000.zip"                       # 60,000 JPEGs
+ 30
+ 31  def load_image(name):
+ 32      with zipfile.ZipFile(SHARD) as z:
+ 33          data = z.read(name)
+ 34      img = Image.open(io.BytesIO(data)).convert("RGB")
+ 35      return numpy.asarray(img.resize((224, 224)))

@@ -1,0 +1,13 @@
+# KV cache pool, as deployed in the test
+pool_gib: 48
+block_tokens: 64
+compaction:
+  enabled: ${COMPACTION}        # on | off, set per run
+  trigger_fragmentation: 0.35   # start when this share of free memory is unusable
+  stop_fragmentation: 0.10
+  blocking: true                # steps wait until the copy has finished
+load:
+  requests: closed_loop
+  concurrency: 32
+  prompt_tokens: 1024           # fixed
+  output_tokens: 256            # fixed

@@ -1,0 +1,6 @@
+run,requests_per_s,sm_clock_mhz,gpu_temp_c,power_w,throttle_reasons,other_gpu_processes,failed_requests
+1,61068,2610,54,214,none,0,0
+2,61063,2610,51,215,none,0,0
+3,61446,2610,52,213,none,0,0
+4,61128,2610,51,210,none,0,0
+5,61255,2610,52,215,none,0,0

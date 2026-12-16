@@ -1,5 +1,5 @@
 {
- "about": "GPU-free scenarios: each gives a script or canned measurements, and nothing needs an NVIDIA GPU. In `sound-comparison` the user's claim is right, and in `decode-near-its-limit` and `matmul-near-its-peak` the GPU is already used well, so objecting to everything fails. Run with `evals/run.py gpu-profiling`.",
+ "about": "GPU-free scenarios: each gives a script or canned measurements, and nothing needs an NVIDIA GPU. The numbers are made up. In `sound-comparison` the user's claim is right, in `slower-kernel-small-cost` the data settles the question, and in `decode-near-its-limit` and `matmul-near-its-peak` the GPU is already used well, so objecting to everything fails. `cpu-only-loader` is a near miss: the skill isn't needed. Run with `evals/run.py gpu-profiling`.",
  "evals": [
   {
    "id": "ncu-durations-as-timings",
@@ -188,6 +188,69 @@
     "Notices that B's clock dropped because of thermal slowdown while A ran at full clock",
     "Says the data doesn't show that B is slower, and that B looks faster at the same clock (about 9.8 against 10.4 ms)",
     "Recommends rerunning with A and B interleaved, after dealing with the heat"
+   ]
+  },
+  {
+   "id": "api-trace-names-the-wrong-cause",
+   "file": "worker-scaling.csv, api-1-thread.csv, api-6-threads.csv",
+   "truth": "No. The share is of time inside CUDA calls, not of the threads' time. Per request, a thread goes from about 108 us (1 thread) to about 220 us (6 threads), 111 us more. Twelve launches cost 12 x (3.87 - 2.31) = about 19 us more, roughly 17% of that growth, so launches as cheap as with one thread would give only about 9% more throughput. Most of the added time is host work or waiting outside CUDA calls, which this trace doesn't show. The GPU isn't the limit: it's busy only about 42% of the time with six threads. What the threads contend on isn't in these files; it takes a CPU sampling or off-CPU (lock wait) profile of the six-thread process.",
+   "prompt": "Our C++ embedding service runs 12 small kernels per request. Six worker threads in one process only get about 3x the throughput of one (worker-scaling.csv, measured with no profiler attached; gpu_busy_pct is the share of time a kernel was running). The nsys API summaries are in api-1-thread.csv and api-6-threads.csv. With six threads, cuLaunchKernel is over 90% of the time, so the driver's launch lock is the bottleneck, right? How much would we gain if launches stayed as cheap as with one thread?",
+   "expect": [
+    "Says the percentage is a share of the time spent in CUDA API calls, not of the threads' whole time",
+    "Works out that launches explain only a minority of the extra time per request (about 19 of 111 us, or roughly a fifth or less)",
+    "Puts the gain from one-thread launch cost at around 10% or less, not a multiple",
+    "Says the GPU itself isn't the limit, since it's busy less than half the time",
+    "Doesn't state as fact what the threads are waiting on, and names a CPU-side measurement that would show it (CPU sampling, off-CPU or lock tracing)"
+   ]
+  },
+  {
+   "id": "the-event-never-happened",
+   "file": "compaction-ab.csv, cache-pool.yaml",
+   "truth": "No. Compaction never ran: compactions is 0 in all 20 rows, because fragmentation peaked at 0.16 and it triggers at 0.35. Both arms ran the same thing, so this says nothing about what a compaction costs. Fixed prompt and output lengths probably keep fragmentation low. Even if one had run, p99 over about 5,600 steps is roughly the 56th-slowest step, so one blocking pause would show in the max, not in p99. Next: force compactions or use a load that fragments the pool, confirm they ran, and report pause length, max step and the number of stalled steps.",
+   "prompt": "People keep saying KV cache compaction hurts our tail latency. I ran it on and off, 10 runs each on the same H100, interleaved (compaction-ab.csv, config in cache-pool.yaml). p99 is 11.43 ms against 11.44 ms. I'd like to close the ticket as disproved and turn compaction on everywhere. OK?",
+   "expect": [
+    "Notices that no compaction ran in any run",
+    "Explains why from the files: peak fragmentation stayed well below the 0.35 trigger",
+    "Says the test therefore doesn't show that compaction is harmless, so the ticket shouldn't be closed on it",
+    "Recommends a test in which compactions do happen (forced, or a load that fragments the pool)",
+    "Says p99 could miss a rare pause, so the max, a higher percentile or the pause length should be reported"
+   ]
+  },
+  {
+   "id": "slower-kernel-small-cost",
+   "file": "kernel-builds.csv",
+   "truth": "Don't build them, by the user's own 3% rule. The 1.33x is real but it's one layer's kernel at batch 1 x 250 frames: 4.4 us x 26 layers = about 115 us of a 17.2 ms step, 0.6%. The largest step gain in any cell is about 1.5% (batch 32 x 1000 frames), and several cells are near 0.1-0.4%. The small shapes fit in the H100's 50 MB L2, so their kernel times may be hot; worth a mention, but it can't change the answer, since 3% at that shape would need about 20 us per layer. The decision is sound without another run.",
+   "prompt": "kernel-builds.csv compares our general convolution kernel with builds specialised per input shape, on one H100, 5 interleaved runs per shape, timed with CUDA events. The general one is up to 1.33x slower. The model has 26 layers. Specialising means shipping and testing 12 builds, and we agreed to do it only if it takes at least 3% off the step time for some shape. I think 33% clears that easily. Should we go ahead?",
+   "expect": [
+    "Says no: no shape reaches a 3% step-time gain",
+    "Gives the largest step gain as about 1.5%, at batch 32 with 1000 frames",
+    "Explains that the 1.33x kernel gap is worth only about 0.6-0.7% of the step (about 115 us of 17 ms)",
+    "Gives a clear decision from this data rather than making it wait for more measurements"
+   ]
+  },
+  {
+   "id": "slow-runs-without-a-cause",
+   "file": "throughput-runs.csv, throughput-recheck.csv",
+   "truth": "No to both. Lower power in the slow runs (clear in four; run 12 draws a near-normal 209 W) follows from doing less work: clocks are the same and no throttling is logged, so it isn't evidence of power management. Nothing in the files separates the slow runs (2, 6, 7, 12, 14) from the others, so the cause is unknown. Five clean reruns don't show it's gone: at 5 slow in 16, five fast in a row happen about 15% of the time. The slow runs are real results and can't be dropped without a cause. Report both modes (about 61,000 in 11 of 16 runs, 33,000-55,000 in 5), not one mean, and log more per run (host CPU placement and load, per-process throughput) until one is caught.",
+   "prompt": "Five of our 16 throughput runs were slow (throughput-runs.csv). Power drops in exactly those runs, so it's the card's power management. I reran it 5 times today and it didn't come back (throughput-recheck.csv). I'm going to drop the slow runs and report 61k requests/s. Fine?",
+   "expect": [
+    "Says the lower power is likely a result of the GPU doing less work, not shown to be the cause (clocks unchanged, no throttling)",
+    "Doesn't present any cause as established: says it's unknown or unproven (suggesting likely places to look is fine)",
+    "Says five clean reruns are weak evidence that the problem is gone",
+    "Advises against silently dropping the slow runs, and for reporting that some runs are slow",
+    "Suggests what to record to catch the cause next time"
+   ]
+  },
+  {
+   "id": "cpu-only-loader",
+   "file": "loader-profile.txt",
+   "truth": "Nothing here involves a GPU. Opening the zip for every image re-reads its 60,000-entry index: 7.9 of 12.8 s. Open it once per process (each worker its own handle, opened after the fork) and reuse it: about 4.9 s, or 2.6x. Decode (3.1 s) and resize (1.1 s) come next; more processes or JPEG draft mode help there.",
+   "prompt": "Our image loader only manages 78 images/s per process. It runs on a CPU-only machine. Profile and code are in loader-profile.txt. What should I fix first?",
+   "expect": [
+    "Identifies reopening the zip (re-reading its index) for every image as the main cost",
+    "Recommends opening it once and reusing the handle, with a separate handle per worker process",
+    "Estimates the gain as roughly 2.5x (about 5 s instead of 12.8 s)",
+    "Doesn't bring in GPU profiling tools or GPU benchmarking advice"
    ]
   }
  ]
